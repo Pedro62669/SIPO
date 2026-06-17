@@ -10,7 +10,8 @@
             ->withSum([
                 'loaPreenchimentos as meu_valor_loa' => fn ($q) => $q->where('unidade_id', $unidadeId),
             ], 'valor')
-            ->latest('created_at')
+            ->orderByDesc('ano')
+            ->orderByDesc('id')
             ->get();
 
         $totalOrcamentos = $orcamentos->count();
@@ -66,11 +67,7 @@
                                     <tr>
                                         <td class="px-4 py-3 text-gray-900 font-medium">{{ $orcamento->tipo->value }} {{ $orcamento->ano }}</td>
                                         <td class="px-4 py-3">
-                                            @if ($orcamento->status === \App\Enums\OrcamentoStatus::Aberto)
-                                                <span class="inline-flex rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">Aberto</span>
-                                            @else
-                                                <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">Finalizado</span>
-                                            @endif
+                                            <x-orcamento-status-badge :orcamento="$orcamento" />
                                         </td>
                                         <td class="px-4 py-3 text-right text-gray-700">{{ $orcamento->meus_preenchimentos_count }}</td>
                                         <td class="px-4 py-3 text-right text-gray-700">R$ {{ number_format((int) ($orcamento->meu_valor_loa ?? 0), 2, ',', '.') }}</td>

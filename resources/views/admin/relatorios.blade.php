@@ -1,30 +1,44 @@
 <x-app-layout>
     @php
         $orcamentos = \App\Models\Orcamento::query()
-            ->withCount(['receitas', 'despesasImportadas', 'loaPreenchimentos'])
+            ->withCount(['receitas', 'despesasImportadas', 'loaPreenchimentos', 'parametrizacoesSecretaria'])
             ->withSum('receitas', 'valor')
             ->withSum('loaPreenchimentos', 'valor')
+            ->withSum('parametrizacoesSecretaria', 'valor_liberado')
             ->withSum('despesasImportadas', 'valor_inicial')
             ->withSum('despesasImportadas', 'dotacao_atualizada')
             ->latest('created_at')
             ->get()
             ->map(function ($orcamento) {
-                $valorHistorico = (int) (
+                $valorHistoricoCentavos = (int) (
                     $orcamento->despesas_importadas_sum_dotacao_atualizada
                     ?: $orcamento->despesas_importadas_sum_valor_inicial
                     ?: 0
                 );
 
-                $orcamento->valor_loa_relatorio = $orcamento->is_historico
-                    ? $valorHistorico
-                    : (int) ($orcamento->loa_preenchimentos_sum_valor ?? 0);
+                $valorLoaPreenchidaCentavos = $orcamento->is_historico
+                    ? (int) (
+                        $orcamento->parametrizacoes_secretaria_sum_valor_liberado
+                        ?: $valorHistoricoCentavos
+                    )
+                    : (int) ($orcamento->loa_preenchimentos_sum_valor ?? 0) * 100;
+
+                $orcamento->valor_loa_relatorio_centavos = $valorLoaPreenchidaCentavos;
+
+                $orcamento->loa_linhas_relatorio = $orcamento->is_historico
+                    ? (int) (
+                        $orcamento->parametrizacoes_secretaria_count > 0
+                            ? $orcamento->parametrizacoes_secretaria_count
+                            : $orcamento->despesas_importadas_count
+                    )
+                    : (int) $orcamento->loa_preenchimentos_count;
 
                 return $orcamento;
             });
 
         $totalOrcamentos = $orcamentos->count();
         $totalReceitas = (int) $orcamentos->sum(fn ($orcamento) => (int) ($orcamento->receitas_sum_valor ?? 0));
-        $totalPreenchido = (int) $orcamentos->sum(fn ($orcamento) => (int) ($orcamento->loa_preenchimentos_sum_valor ?? 0));
+        $totalPreenchidoCentavos = (int) $orcamentos->sum('valor_loa_relatorio_centavos');
         $totalDespesasImportadas = (int) $orcamentos->sum('despesas_importadas_count');
     @endphp
 
@@ -33,11 +47,8 @@
     </x-slot>
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            @if (session('status'))
-                <div class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800 border border-green-200">
-                    {{ session('status') }}
-                </div>
-            @endif
+            <x-flash-messages />
+
 
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
                 <div class="bg-white shadow-sm sm:rounded-lg p-5">
@@ -50,7 +61,7 @@
                 </div>
                 <div class="bg-white shadow-sm sm:rounded-lg p-5">
                     <p class="text-sm text-gray-500">LOA Preenchida</p>
-                    <p class="mt-1 text-2xl font-bold text-green-700">R$ {{ number_format($totalPreenchido, 2, ',', '.') }}</p>
+                    <p class="mt-1 text-2xl font-bold text-green-700">R$ {{ number_format($totalPreenchidoCentavos / 100, 2, ',', '.') }}</p>
                 </div>
                 <div class="bg-white shadow-sm sm:rounded-lg p-5">
                     <p class="text-sm text-gray-500">Despesas Importadas</p>
@@ -82,17 +93,13 @@
                                     <tr>
                                         <td class="px-4 py-3 text-gray-900 font-medium">{{ $orcamento->tipo->value }} {{ $orcamento->ano }}</td>
                                         <td class="px-4 py-3">
-                                            @if ($orcamento->status === \App\Enums\OrcamentoStatus::Aberto)
-                                                <span class="inline-flex rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">Aberto</span>
-                                            @else
-                                                <span class="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">Finalizado</span>
-                                            @endif
+                                            <x-orcamento-status-badge :orcamento="$orcamento" />
                                         </td>
                                         <td class="px-4 py-3 text-right text-gray-700">{{ $orcamento->receitas_count }}</td>
                                         <td class="px-4 py-3 text-right text-gray-700">{{ $orcamento->despesas_importadas_count }}</td>
-                                        <td class="px-4 py-3 text-right text-gray-700">{{ $orcamento->loa_preenchimentos_count }}</td>
+                                        <td class="px-4 py-3 text-right text-gray-700">{{ $orcamento->loa_linhas_relatorio }}</td>
                                         <td class="px-4 py-3 text-right text-gray-700">
-                                            R$ {{ number_format($orcamento->is_historico ? $orcamento->valor_loa_relatorio / 100 : $orcamento->valor_loa_relatorio, 2, ',', '.') }}
+                                            R$ {{ number_format($orcamento->valor_loa_relatorio_centavos / 100, 2, ',', '.') }}
                                         </td>
                                         <td class="px-4 py-3 text-right">
                                             <div class="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">

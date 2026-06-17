@@ -23,8 +23,11 @@ new class extends Component
             <div class="flex">
                 <!-- Marca -->
                 <div class="shrink-0 flex items-center">
-                    <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center">
-                        <span class="text-xl font-bold text-gray-800 tracking-tight">SIPO</span>
+                    <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2">
+                        <span class="inline-block h-7 w-1.5 rounded-sm bg-brand-primary"></span>
+                        <span class="text-xl font-bold tracking-tight">
+                            <span class="text-brand-primary">SI</span><span class="text-gray-800">PO</span>
+                        </span>
                     </a>
                 </div>
 
@@ -50,6 +53,9 @@ new class extends Component
                         </x-nav-link>
                         <x-nav-link :href="route('usuario.relatorios')" :active="request()->routeIs('usuario.relatorios')" wire:navigate>
                             Relatórios
+                        </x-nav-link>
+                        <x-nav-link :href="route('usuario.loa-historica')" :active="request()->routeIs('usuario.loa-historica')" wire:navigate>
+                            LOAs Anteriores
                         </x-nav-link>
                     @endrole
                 </div>
@@ -120,6 +126,9 @@ new class extends Component
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('usuario.relatorios')" :active="request()->routeIs('usuario.relatorios')" wire:navigate>
                     Relatórios
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('usuario.loa-historica')" :active="request()->routeIs('usuario.loa-historica')" wire:navigate>
+                    LOAs Anteriores
                 </x-responsive-nav-link>
             @endrole
         </div>

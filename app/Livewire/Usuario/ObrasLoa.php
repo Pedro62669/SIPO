@@ -4,6 +4,7 @@ namespace App\Livewire\Usuario;
 
 use App\Enums\LoaAcaoStatus;
 use App\Enums\TipoAcao;
+use App\Livewire\Concerns\EnforceLoaEditavel;
 use App\Models\LoaAcao;
 use App\Models\LoaPreenchimento;
 use App\Models\Orcamento;
@@ -12,6 +13,8 @@ use Livewire\Component;
 
 class ObrasLoa extends Component
 {
+    use EnforceLoaEditavel;
+
     public int $orcamentoId;
 
     public ?int $subunidadeId = null;
@@ -38,6 +41,10 @@ class ObrasLoa extends Component
 
     public function openCreateModal(): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->closeEditModal();
         $this->reset(['newAcaoNome']);
         $this->showCreateModal = true;
@@ -57,6 +64,10 @@ class ObrasLoa extends Component
 
     public function saveNewObra(): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->validate([
             'subunidadeId' => ['required', Rule::exists('subunidades', 'id')->where('unidade_id', auth()->user()->unidade_id)],
             'newAcaoNome' => 'required|string|max:255',
@@ -77,6 +88,10 @@ class ObrasLoa extends Component
 
     public function startEdit(int $id): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->closeCreateModal();
         $acao = $this->queryObras()->findOrFail($id);
         if ($acao->status === LoaAcaoStatus::Excluida) {
@@ -89,6 +104,10 @@ class ObrasLoa extends Component
 
     public function saveEdit(): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->validate([
             'editingAcaoId' => 'required|exists:loa_acoes,id',
             'editingNome' => 'required|string|max:255',
@@ -112,6 +131,10 @@ class ObrasLoa extends Component
 
     public function deleteAcao(int $id): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $acao = $this->queryObras()->findOrFail($id);
         $acao->update(['status' => LoaAcaoStatus::Excluida]);
         if ($this->editingAcaoId === $id) {
@@ -121,6 +144,10 @@ class ObrasLoa extends Component
 
     public function restoreAcao(int $id): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $acao = $this->queryObras()->findOrFail($id);
         $acao->update([
             'status' => $acao->acao_original_id ? LoaAcaoStatus::Ativa : LoaAcaoStatus::Nova,
@@ -168,6 +195,8 @@ class ObrasLoa extends Component
             'subunidades' => $subunidades,
             'acoes' => $acoes,
             'valorPorAcao' => $valorPorAcao,
+            'podeEditar' => $this->podeEditarLoa(),
+            'prazoFinal' => $this->prazoFinalLoa(),
         ]);
     }
 }

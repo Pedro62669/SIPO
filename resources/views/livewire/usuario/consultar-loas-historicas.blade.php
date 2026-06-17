@@ -102,16 +102,7 @@
                             <tr>
                                 <td class="px-4 py-2">{{ $p->subunidade ? $p->subunidade->codigo.' — '.$p->subunidade->descricao : '—' }}</td>
                                 <td class="px-4 py-2">{{ $p->fonte?->codigo }} — {{ $p->fonte?->descricao }}</td>
-                                <td class="px-4 py-2">
-                                    @switch($p->classificacao->value)
-                                        @case('geral') Geral @break
-                                        @case('terceirizacao') Terceirização @break
-                                        @case('custeio') Custeio @break
-                                        @case('pessoal') Pessoal @break
-                                        @case('investimento') Investimento @break
-                                        @default {{ $p->classificacao->value }}
-                                    @endswitch
-                                </td>
+                                <td class="px-4 py-2">{{ $p->classificacao->label() }}</td>
                                 <td class="px-4 py-2 text-right">{{ $p->percentual_anterior !== null ? number_format((float) $p->percentual_anterior, 2, ',', '.') : '—' }}</td>
                                 <td class="px-4 py-2 text-right font-medium">R$ {{ number_format($p->valor_liberado / 100, 2, ',', '.') }}</td>
                             </tr>

@@ -25,6 +25,27 @@
             <p class="text-yellow-800">Seu usuário não está vinculado a uma unidade.</p>
         </div>
     @else
+        <x-flash-messages />
+
+        @if (!$podeEditar)
+            <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+                <svg class="w-5 h-5 text-amber-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
+                </svg>
+                <div class="text-sm text-amber-900">
+                    <p class="font-semibold">Modo somente consulta</p>
+                    <p class="mt-0.5">
+                        @if ($prazoFinal)
+                            O prazo de preenchimento encerrou em {{ $prazoFinal->format('d/m/Y') }}.
+                        @else
+                            A edição desta LOA não está mais disponível.
+                        @endif
+                        Nenhuma edição é permitida até a abertura de uma nova LOA ou prorrogação do prazo.
+                    </p>
+                </div>
+            </div>
+        @endif
+
         <div class="bg-orange-50 border border-orange-100 rounded-lg p-4 mb-6">
             <p class="text-sm text-orange-900 font-medium">Obras na LOA</p>
             <p class="text-sm text-orange-800/90 mt-1">
@@ -45,11 +66,13 @@
                         class="inline-flex items-center px-4 py-2 bg-white border border-orange-300 rounded-md font-semibold text-xs text-orange-800 uppercase tracking-widest hover:bg-orange-50">
                         Preencher LOA
                     </a>
-                    <button type="button" wire:click="openCreateModal"
-                        class="inline-flex items-center px-4 py-2 bg-orange-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-orange-700 disabled:opacity-50"
-                        @disabled(!$subunidadeId)>
-                        Nova obra
-                    </button>
+                    @if ($podeEditar)
+                        <button type="button" wire:click="openCreateModal"
+                            class="inline-flex items-center px-4 py-2 bg-orange-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-orange-700 disabled:opacity-50"
+                            @disabled(!$subunidadeId)>
+                            Nova obra
+                        </button>
+                    @endif
                 </div>
             </div>
         </div>
@@ -110,7 +133,9 @@
                                         R$ {{ number_format($totalObra, 0, ',', '.') }}
                                     </td>
                                     <td class="px-4 py-3 text-right whitespace-nowrap">
-                                        @if ($acao->status !== LoaAcaoStatus::Excluida)
+                                        @if (!$podeEditar)
+                                            <span class="text-xs text-gray-400">—</span>
+                                        @elseif ($acao->status !== LoaAcaoStatus::Excluida)
                                             <button type="button" wire:click="startEdit({{ $acao->id }})"
                                                 class="text-orange-700 hover:text-orange-900 text-xs font-medium mr-2">Editar</button>
                                             <button type="button" wire:click="deleteAcao({{ $acao->id }})"

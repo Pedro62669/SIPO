@@ -1,9 +1,6 @@
 <div>
-    @if (session('status'))
-        <div class="mb-4 bg-green-50 border-l-4 border-green-400 p-4 text-green-700 text-sm">
-            {{ session('status') }}
-        </div>
-    @endif
+    <x-flash-messages />
+
 
     {{-- Filtros --}}
     <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
@@ -136,16 +133,7 @@
                                 <td class="px-4 py-2">{{ $p->unidade?->codigo }} — {{ $p->unidade?->descricao }}</td>
                                 <td class="px-4 py-2">{{ $p->subunidade ? $p->subunidade->codigo.' — '.$p->subunidade->descricao : '—' }}</td>
                                 <td class="px-4 py-2">{{ $p->fonte?->codigo }} — {{ $p->fonte?->descricao }}</td>
-                                <td class="px-4 py-2">
-                                    @switch($p->classificacao->value)
-                                        @case('geral') Geral @break
-                                        @case('terceirizacao') Terceirização @break
-                                        @case('custeio') Custeio @break
-                                        @case('pessoal') Pessoal @break
-                                        @case('investimento') Investimento @break
-                                        @default {{ $p->classificacao->value }}
-                                    @endswitch
-                                </td>
+                                <td class="px-4 py-2">{{ $p->classificacao->label() }}</td>
                                 <td class="px-4 py-2 text-right">{{ $p->percentual_anterior !== null ? number_format((float) $p->percentual_anterior, 2, ',', '.') : '—' }}</td>
                                 <td class="px-4 py-2 text-right font-medium">R$ {{ number_format($p->valor_liberado / 100, 2, ',', '.') }}</td>
                             </tr>

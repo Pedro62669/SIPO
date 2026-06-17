@@ -12,6 +12,7 @@ use App\Models\Receita;
 use App\Models\RegraFonte;
 use App\Models\Subunidade;
 use App\Models\Unidade;
+use App\Services\ExercicioAnteriorService;
 use App\Services\FonteVisibilidadeService;
 use App\Services\ReceitaDisponivelService;
 use Illuminate\Validation\Rule;
@@ -48,19 +49,28 @@ class Parametrizacao extends Component
 
     public ?float $paramPercentualAnterior = null;
 
+    public int $paramValorExercicioAnteriorCentavos = 0;
+
+    public ?int $paramExercicioAnteriorAnoReferencia = null;
+
+    public ?string $paramExercicioAnteriorOrigem = null;
+
     public int $paramValorLiberado = 0;
+
+    public ?int $editingParametrizacaoId = null;
 
     // Prazos
     public ?int $prazoUnidadeId = null;
 
     public string $prazoEstendido = '';
 
+    // Re-liberação por secretaria (aba Liberar)
+    public ?int $reliberarUnidadeId = null;
+
+    public string $reliberarPrazo = '';
+
     public function mount(int $orcamentoId): void
     {
-        if (Orcamento::whereKey($orcamentoId)->where('is_historico', true)->exists()) {
-            abort(403, 'LOAs anteriores são somente para consulta.');
-        }
-
         $this->orcamentoId = $orcamentoId;
         $this->sincronizarFontesDisponiveis();
     }
@@ -73,6 +83,27 @@ class Parametrizacao extends Component
     public function updatedParamUnidadeId(): void
     {
         $this->paramSubunidadeId = null;
+        $this->sincronizarExercicioAnterior();
+    }
+
+    public function updatedParamSubunidadeId(): void
+    {
+        $this->sincronizarExercicioAnterior();
+    }
+
+    public function updatedParamFonteId(): void
+    {
+        $this->sincronizarExercicioAnterior();
+    }
+
+    public function updatedParamClassificacao(): void
+    {
+        $this->sincronizarExercicioAnterior();
+    }
+
+    public function updatedParamPercentualAnterior(): void
+    {
+        $this->calcularValorLiberado();
     }
 
     public function setTab(string $tab): void
@@ -151,29 +182,38 @@ class Parametrizacao extends Component
                 Rule::exists('subunidades', 'id')->where('unidade_id', $this->paramUnidadeId),
             ],
             'paramFonteId' => 'required|exists:fontes_recurso,id',
-            'paramClassificacao' => 'required|in:geral,custeio,pessoal,investimento,terceirizacao',
+            'paramClassificacao' => ['required', Rule::enum(\App\Enums\ParametrizacaoClassificacao::class)],
             'paramPercentualAnterior' => 'nullable|numeric|min:0|max:999.99',
             'paramValorLiberado' => 'required|integer|min:0',
         ]);
+
+        $parametrizacao = $this->editingParametrizacaoId
+            ? ParametrizacaoSecretaria::where('id', $this->editingParametrizacaoId)
+                ->where('orcamento_id', $this->orcamentoId)
+                ->firstOrFail()
+            : null;
 
         $fonte = FonteRecurso::findOrFail($this->paramFonteId);
         $svc = app(ReceitaDisponivelService::class);
         $tetoReceita = $svc->totalReceitaCentavosPorCodigoFonte($this->orcamentoId, $fonte->codigo);
         $jaLiberado = $svc->totalLiberadoCentavosPorFonteId($this->orcamentoId, $fonte->id);
+        $valorAtualNaMesmaFonte = $parametrizacao?->fonte_id === $fonte->id
+            ? (int) $parametrizacao->valor_liberado
+            : 0;
 
-        if ($jaLiberado + $this->paramValorLiberado > $tetoReceita) {
+        if (($jaLiberado - $valorAtualNaMesmaFonte) + $this->paramValorLiberado > $tetoReceita) {
             $this->addError(
                 'paramValorLiberado',
                 'A soma dos valores liberados para a fonte '.$fonte->codigo.' não pode ultrapassar a receita total importada para essa fonte (após regras de substituição). '
                 .'Receita: R$ '.number_format($tetoReceita / 100, 2, ',', '.').'; '
-                .'já liberado: R$ '.number_format($jaLiberado / 100, 2, ',', '.').'; '
-                .'disponível: R$ '.number_format(max(0, $tetoReceita - $jaLiberado) / 100, 2, ',', '.').'.'
+                .'já liberado: R$ '.number_format(max(0, $jaLiberado - $valorAtualNaMesmaFonte) / 100, 2, ',', '.').'; '
+                .'disponível: R$ '.number_format(max(0, $tetoReceita - ($jaLiberado - $valorAtualNaMesmaFonte)) / 100, 2, ',', '.').'.'
             );
 
             return;
         }
 
-        ParametrizacaoSecretaria::create([
+        $dados = [
             'orcamento_id' => $this->orcamentoId,
             'unidade_id' => $this->paramUnidadeId,
             'subunidade_id' => $this->paramSubunidadeId,
@@ -181,16 +221,108 @@ class Parametrizacao extends Component
             'classificacao' => $this->paramClassificacao,
             'percentual_anterior' => $this->paramPercentualAnterior,
             'valor_liberado' => $this->paramValorLiberado,
-        ]);
+        ];
 
-        $this->reset(['paramUnidadeId', 'paramSubunidadeId', 'paramFonteId', 'paramPercentualAnterior', 'paramValorLiberado']);
-        $this->paramClassificacao = 'custeio';
-        $this->paramValorLiberado = 0;
+        if ($parametrizacao) {
+            $parametrizacao->update($dados);
+            session()->flash('status', 'Parametrização atualizada com sucesso!');
+        } else {
+            ParametrizacaoSecretaria::create($dados);
+        }
+
+        $this->resetParametrizacaoForm();
+    }
+
+    public function editParametrizacao(int $id): void
+    {
+        $parametrizacao = ParametrizacaoSecretaria::where('id', $id)
+            ->where('orcamento_id', $this->orcamentoId)
+            ->firstOrFail();
+
+        $this->editingParametrizacaoId = $parametrizacao->id;
+        $this->paramUnidadeId = $parametrizacao->unidade_id;
+        $this->paramSubunidadeId = $parametrizacao->subunidade_id;
+        $this->paramFonteId = $parametrizacao->fonte_id;
+        $this->paramClassificacao = $parametrizacao->classificacao->value;
+        $this->paramPercentualAnterior = $parametrizacao->percentual_anterior !== null
+            ? (float) $parametrizacao->percentual_anterior
+            : null;
+        $this->paramExercicioAnteriorAnoReferencia = null;
+        $this->paramExercicioAnteriorOrigem = null;
+        $this->paramValorLiberado = (int) $parametrizacao->valor_liberado;
+        $this->sincronizarExercicioAnterior();
+    }
+
+    public function cancelEditParametrizacao(): void
+    {
+        $this->resetParametrizacaoForm();
     }
 
     public function deleteParametrizacao(int $id): void
     {
         ParametrizacaoSecretaria::where('id', $id)->where('orcamento_id', $this->orcamentoId)->delete();
+    }
+
+    private function resetParametrizacaoForm(): void
+    {
+        $this->reset([
+            'paramUnidadeId',
+            'paramSubunidadeId',
+            'paramFonteId',
+            'paramPercentualAnterior',
+            'paramValorExercicioAnteriorCentavos',
+            'paramExercicioAnteriorAnoReferencia',
+            'paramExercicioAnteriorOrigem',
+            'paramValorLiberado',
+            'editingParametrizacaoId',
+        ]);
+        $this->paramClassificacao = 'custeio';
+        $this->paramValorLiberado = 0;
+    }
+
+    private function sincronizarExercicioAnterior(): void
+    {
+        if (! $this->paramUnidadeId || ! $this->paramFonteId) {
+            $this->paramValorExercicioAnteriorCentavos = 0;
+            $this->paramExercicioAnteriorAnoReferencia = null;
+            $this->paramExercicioAnteriorOrigem = null;
+
+            if (! $this->editingParametrizacaoId) {
+                $this->paramValorLiberado = 0;
+            }
+
+            return;
+        }
+
+        $orcamento = Orcamento::findOrFail($this->orcamentoId);
+        $resultado = app(ExercicioAnteriorService::class)->buscar(
+            $orcamento,
+            $this->paramUnidadeId,
+            $this->paramSubunidadeId,
+            $this->paramFonteId,
+            $this->paramClassificacao
+        );
+
+        $this->paramValorExercicioAnteriorCentavos = $resultado['valor_centavos'];
+        $this->paramExercicioAnteriorAnoReferencia = $resultado['ano_referencia'];
+        $this->paramExercicioAnteriorOrigem = $resultado['origem'];
+
+        if (! $this->editingParametrizacaoId) {
+            $this->calcularValorLiberado();
+        }
+    }
+
+    private function calcularValorLiberado(): void
+    {
+        if ($this->paramValorExercicioAnteriorCentavos <= 0) {
+            return;
+        }
+
+        $percentual = $this->paramPercentualAnterior ?? 0;
+
+        $this->paramValorLiberado = (int) round(
+            $this->paramValorExercicioAnteriorCentavos * (1 + ($percentual / 100))
+        );
     }
 
     // --- Prazos ---
@@ -219,7 +351,88 @@ class Parametrizacao extends Component
     {
         $orcamento = Orcamento::findOrFail($this->orcamentoId);
         $orcamento->update(['status' => OrcamentoStatus::Aberto]);
-        session()->flash('message', 'Orçamento liberado para preenchimento!');
+        session()->flash('status', 'Orçamento liberado para preenchimento!');
+    }
+
+    /**
+     * Re-libera o orçamento para uma secretaria específica.
+     *
+     * Útil quando uma nova parametrização foi adicionada após a liberação inicial
+     * ou quando o prazo geral já expirou: garante status aberto e define um
+     * prazo estendido para a unidade.
+     */
+    public function reliberarParaUnidade(): void
+    {
+        $this->validate([
+            'reliberarUnidadeId' => 'required|exists:unidades,id',
+            'reliberarPrazo' => 'required|date|after:today',
+        ], attributes: [
+            'reliberarUnidadeId' => 'secretaria',
+            'reliberarPrazo' => 'novo prazo',
+        ]);
+
+        $orcamento = Orcamento::findOrFail($this->orcamentoId);
+
+        if ($orcamento->status !== OrcamentoStatus::Aberto) {
+            $orcamento->update(['status' => OrcamentoStatus::Aberto]);
+        }
+
+        OrcamentoPrazo::updateOrCreate(
+            ['orcamento_id' => $this->orcamentoId, 'unidade_id' => $this->reliberarUnidadeId],
+            ['prazo_estendido' => $this->reliberarPrazo]
+        );
+
+        $unidade = Unidade::find($this->reliberarUnidadeId);
+        session()->flash(
+            'status',
+            'LOA re-liberada para '.($unidade?->descricao ?? 'a secretaria selecionada')
+            .' com prazo até '.\Carbon\Carbon::parse($this->reliberarPrazo)->format('d/m/Y').'.'
+        );
+
+        $this->reset(['reliberarUnidadeId', 'reliberarPrazo']);
+    }
+
+    /**
+     * Filtra a coleção de fontes pelas restrições por unidade/subunidade
+     * configuradas para o orçamento atual. Restrição com subunidade nula
+     * vale para toda a unidade; com subunidade preenchida, só para aquela.
+     */
+    private function aplicarRestricoesFonteUnidade(
+        \Illuminate\Support\Collection $fontes,
+        ?int $unidadeId,
+        ?int $subunidadeId
+    ): \Illuminate\Support\Collection {
+        if (! $unidadeId) {
+            return $fontes;
+        }
+
+        $allowedRanges = FonteUnidadeRestricao::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->where(function ($q) use ($subunidadeId) {
+                $q->whereNull('subunidade_id');
+                if ($subunidadeId) {
+                    $q->orWhere('subunidade_id', $subunidadeId);
+                }
+            })
+            ->get(['fonte_recurso_inicio', 'fonte_recurso_fim'])
+            ->map(fn ($r) => [$r->fonte_recurso_inicio, $r->fonte_recurso_fim])
+            ->all();
+
+        if (empty($allowedRanges)) {
+            return $fontes;
+        }
+
+        return $fontes->filter(function ($fonte) use ($allowedRanges) {
+            $code = (int) $fonte->codigo;
+
+            foreach ($allowedRanges as [$start, $end]) {
+                if ($code >= (int) $start && $code <= (int) $end) {
+                    return true;
+                }
+            }
+
+            return false;
+        })->values();
     }
 
     private function sincronizarFontesDisponiveis(): void
@@ -268,6 +481,11 @@ class Parametrizacao extends Component
         $fontes = FonteRecurso::orderBy('codigo')->get();
         $unidadeParam = $this->paramUnidadeId ? Unidade::find($this->paramUnidadeId) : null;
         $fontesParametrizacao = app(FonteVisibilidadeService::class)->fontesPermitidasParaUnidade($fontes, $unidadeParam);
+        $fontesParametrizacao = $this->aplicarRestricoesFonteUnidade(
+            $fontesParametrizacao,
+            $this->paramUnidadeId,
+            $this->paramSubunidadeId
+        );
         $svc = app(ReceitaDisponivelService::class);
         $totReceitaCentavos = $svc->totalReceitaCentavosOrcamento($this->orcamentoId);
         $totLiberadoCentavos = $svc->totalLiberadoCentavosOrcamento($this->orcamentoId);
@@ -282,11 +500,39 @@ class Parametrizacao extends Component
             ];
         }
 
+        $orcamento = Orcamento::with('orcamentoPrazos')->findOrFail($this->orcamentoId);
+        $jaLiberado = $orcamento->status === OrcamentoStatus::Aberto;
+
+        $parametrizacoes = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
+            ->with(['unidade', 'subunidade', 'fonte'])
+            ->get();
+
+        $unidadesParametrizadas = $parametrizacoes
+            ->groupBy('unidade_id')
+            ->map(function ($linhas) use ($orcamento) {
+                $primeiraUnidade = $linhas->first()->unidade;
+                $unidadeId = $primeiraUnidade?->id;
+                $prazoUnidade = $orcamento->orcamentoPrazos
+                    ->firstWhere('unidade_id', $unidadeId);
+
+                return [
+                    'unidade' => $primeiraUnidade,
+                    'unidade_id' => $unidadeId,
+                    'total_liberado' => (int) $linhas->sum('valor_liberado'),
+                    'qtde' => $linhas->count(),
+                    'prazo_estendido' => $prazoUnidade?->prazo_estendido,
+                    'pode_editar' => $orcamento->podeEditarPorUnidade($unidadeId),
+                ];
+            })
+            ->values();
+
         return view('livewire.admin.parametrizacao', [
-            'orcamento' => Orcamento::findOrFail($this->orcamentoId),
+            'orcamento' => $orcamento,
+            'jaLiberado' => $jaLiberado,
             'regrasFonte' => RegraFonte::where('orcamento_id', $this->orcamentoId)->get(),
             'restricoesFonte' => FonteUnidadeRestricao::where('orcamento_id', $this->orcamentoId)->with(['unidade', 'subunidade'])->get(),
-            'parametrizacoes' => ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)->with(['unidade', 'subunidade', 'fonte'])->get(),
+            'parametrizacoes' => $parametrizacoes,
+            'unidadesParametrizadas' => $unidadesParametrizadas,
             'prazos' => OrcamentoPrazo::where('orcamento_id', $this->orcamentoId)->with('unidade')->get(),
             'unidades' => Unidade::orderBy('codigo')->get(),
             'fontes' => $fontes,

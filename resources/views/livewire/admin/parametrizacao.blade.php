@@ -1,9 +1,6 @@
 <div class="space-y-6" x-data="{ tab: @entangle('activeTab') }" x-cloak>
-    @if (session()->has('message'))
-        <div class="rounded-md bg-green-50 p-4 border border-green-200 text-green-800 text-sm" role="alert">
-            {{ session('message') }}
-        </div>
-    @endif
+    <x-flash-messages class="" />
+
 
     <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
         <div class="p-6 border-b border-gray-200">
@@ -277,6 +274,12 @@
                         </table>
                     </div>
 
+                    @if ($editingParametrizacaoId)
+                        <div class="rounded-md bg-blue-50 border border-blue-200 p-4 text-blue-900 text-sm mb-6">
+                            Editando parametrização existente. Salve as alterações ou cancele para voltar ao cadastro de uma nova parametrização.
+                        </div>
+                    @endif
+
                     <form wire:submit="addParametrizacao" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Secretaria (unidade)</label>
@@ -291,7 +294,7 @@
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Subunidade (opcional)</label>
-                            <select wire:model="paramSubunidadeId"
+                            <select wire:model.live="paramSubunidadeId"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
                                 @disabled(! $paramUnidadeId)>
                                 <option value="">Nenhuma</option>
@@ -327,37 +330,81 @@
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Classificação</label>
-                            <select wire:model="paramClassificacao"
+                            <select wire:model.live="paramClassificacao"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                                <option value="geral">Geral</option>
-                                <option value="custeio">Custeio</option>
-                                <option value="pessoal">Pessoal</option>
-                                <option value="investimento">Investimento</option>
-                                <option value="terceirizacao">Terceirização</option>
+                                @foreach (\App\Enums\ParametrizacaoClassificacao::cases() as $classificacao)
+                                    <option value="{{ $classificacao->value }}">{{ $classificacao->label() }}</option>
+                                @endforeach
                             </select>
                             @error('paramClassificacao') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">% exercício anterior (opcional)</label>
-                            <input type="number" step="0.01" min="0" wire:model="paramPercentualAnterior"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                            @error('paramPercentualAnterior') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Valor liberado (centavos)</label>
-                            <input type="number" min="0" step="1" wire:model.live="paramValorLiberado"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                            @if ($paramValorLiberado > 0)
-                                <p class="mt-1 text-xs text-gray-500">
-                                    Equivalente: R$ {{ number_format($paramValorLiberado / 100, 2, ',', '.') }}
+                            <label class="block text-sm font-medium text-gray-700">Valor exercício anterior</label>
+                            <input type="text" readonly
+                                value="{{ $paramValorExercicioAnteriorCentavos > 0 ? 'R$ '.number_format($paramValorExercicioAnteriorCentavos / 100, 2, ',', '.') : '—' }}"
+                                class="mt-1 block w-full rounded-md border-gray-200 bg-gray-50 text-gray-800 shadow-sm text-sm cursor-default">
+                            @if ($paramExercicioAnteriorAnoReferencia && $paramValorExercicioAnteriorCentavos > 0)
+                                <p class="mt-1 text-xs text-gray-600">
+                                    Referência: LOA {{ $orcamento->tipo->value }} {{ $paramExercicioAnteriorAnoReferencia }}
+                                    @if ($paramExercicioAnteriorOrigem === 'despesas')
+                                        (soma das despesas importadas).
+                                    @else
+                                        (valor liberado na parametrização).
+                                    @endif
+                                </p>
+                            @elseif ($paramUnidadeId && $paramFonteId)
+                                <p class="mt-1 text-xs text-amber-700">
+                                    Nenhum valor encontrado na LOA anterior para esta combinação.
                                 </p>
                             @endif
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">% exercício anterior</label>
+                            <input type="number" step="0.01" min="0" wire:model.live="paramPercentualAnterior"
+                                placeholder="Ex: 5"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                            @error('paramPercentualAnterior') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                            @if ($paramValorExercicioAnteriorCentavos > 0)
+                                <p class="mt-1 text-xs text-gray-600">
+                                    Valor liberado = valor anterior + percentual
+                                    (ex.: R$ {{ number_format($paramValorExercicioAnteriorCentavos / 100, 2, ',', '.') }} + {{ $paramPercentualAnterior ?? 0 }}%).
+                                </p>
+                            @endif
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Valor liberado</label>
+                            <input type="text" inputmode="numeric"
+                                x-data="{
+                                    display: '',
+                                    format(value) {
+                                        const amount = Number(value || 0) / 100;
+                                        return amount > 0 ? amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '';
+                                    },
+                                    update(value) {
+                                        const digits = String(value).replace(/\D/g, '').slice(0, 14);
+                                        const amount = digits ? parseInt(digits, 10) : 0;
+                                        this.display = this.format(amount);
+                                        $wire.set('paramValorLiberado', amount, false);
+                                    },
+                                }"
+                                x-init="display = format($wire.paramValorLiberado)"
+                                x-effect="display = format($wire.paramValorLiberado)"
+                                x-model="display"
+                                x-on:input="update($event.target.value)"
+                                placeholder="R$ 0,00"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
                             @error('paramValorLiberado') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
-                        <div class="md:col-span-2 lg:col-span-3 flex justify-end">
+                        <div class="md:col-span-2 lg:col-span-3 flex flex-wrap justify-end gap-2">
+                            @if ($editingParametrizacaoId)
+                                <button type="button" wire:click="cancelEditParametrizacao"
+                                    class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest hover:bg-gray-50 transition">
+                                    Cancelar edição
+                                </button>
+                            @endif
                             <button type="submit"
                                 class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 transition">
-                                Adicionar parametrização
+                                {{ $editingParametrizacaoId ? 'Salvar alterações' : 'Adicionar parametrização' }}
                             </button>
                         </div>
                     </form>
@@ -372,7 +419,7 @@
                                     <th class="px-4 py-2 text-left font-medium text-gray-600">Classificação</th>
                                     <th class="px-4 py-2 text-right font-medium text-gray-600">% ant.</th>
                                     <th class="px-4 py-2 text-right font-medium text-gray-600">Valor liberado</th>
-                                    <th class="px-4 py-2 text-right font-medium text-gray-600 w-24">Ações</th>
+                                    <th class="px-4 py-2 text-right font-medium text-gray-600 w-32">Ações</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100 bg-white">
@@ -387,23 +434,18 @@
                                             @endif
                                         </td>
                                         <td class="px-4 py-2">{{ $p->fonte?->codigo }} — {{ $p->fonte?->descricao }}</td>
-                                        <td class="px-4 py-2">
-                                            @switch($p->classificacao->value)
-                                                @case('geral') Geral @break
-                                                @case('terceirizacao') Terceirização @break
-                                                @case('custeio') Custeio @break
-                                                @case('pessoal') Pessoal @break
-                                                @case('investimento') Investimento @break
-                                                @default {{ $p->classificacao->value }}
-                                            @endswitch
-                                        </td>
+                                        <td class="px-4 py-2">{{ $p->classificacao->label() }}</td>
                                         <td class="px-4 py-2 text-right">
                                             {{ $p->percentual_anterior !== null ? number_format((float) $p->percentual_anterior, 2, ',', '.') : '—' }}
                                         </td>
                                         <td class="px-4 py-2 text-right whitespace-nowrap font-medium">
                                             R$ {{ number_format($p->valor_liberado / 100, 2, ',', '.') }}
                                         </td>
-                                        <td class="px-4 py-2 text-right">
+                                        <td class="px-4 py-2 text-right whitespace-nowrap">
+                                            <button type="button" wire:click="editParametrizacao({{ $p->id }})"
+                                                class="text-blue-600 hover:text-blue-800 text-xs font-medium mr-3">
+                                                Editar
+                                            </button>
                                             <button type="button" wire:click="deleteParametrizacao({{ $p->id }})"
                                                 wire:confirm="Remover esta parametrização?"
                                                 class="text-red-600 hover:text-red-800 text-xs font-medium">
@@ -488,19 +530,121 @@
             </div>
 
             {{-- Tab Liberar --}}
-            <div x-show="tab === 'liberar'" x-transition.opacity class="space-y-4">
-                <h4 class="text-base font-semibold text-gray-900">Liberar para preenchimento</h4>
-                <p class="text-sm text-gray-600 max-w-2xl">
-                    Ao confirmar, o orçamento fica com status <strong>aberto</strong> para que as secretarias possam preencher conforme os parâmetros definidos.
-                    Revise regras de fonte, restrições, valores e prazos antes de liberar.
-                </p>
-                <div class="pt-2">
-                    <button type="button" wire:click="liberarPreenchimento"
-                        wire:confirm="Confirma a liberação do orçamento para preenchimento pelas secretarias?"
-                        class="inline-flex items-center px-6 py-3 bg-green-600 border border-transparent rounded-md font-semibold text-sm text-white uppercase tracking-wide hover:bg-green-700 transition shadow-sm">
-                        Liberar orçamento para preenchimento
-                    </button>
-                </div>
+            <div x-show="tab === 'liberar'" x-transition.opacity class="space-y-6">
+                @if ($jaLiberado)
+                    <div class="rounded-md bg-amber-50 border border-amber-200 p-4 text-amber-900 text-sm flex gap-3 items-start">
+                        <svg class="h-5 w-5 flex-shrink-0 mt-0.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <div>
+                            <p class="font-medium">LOA já liberada anteriormente</p>
+                            <p class="mt-1 text-amber-800">
+                                Este orçamento já está com status <strong>aberto</strong>. Secretarias parametrizadas antes ou depois desta tela já podem preencher.
+                                Se uma secretaria foi adicionada após a liberação inicial e precisa de prazo estendido, use o painel
+                                <em>"Re-liberar para uma secretaria específica"</em> abaixo.
+                            </p>
+                        </div>
+                    </div>
+                @endif
+
+                <section>
+                    <h4 class="text-base font-semibold text-gray-900">Liberar para preenchimento</h4>
+                    <p class="text-sm text-gray-600 max-w-2xl mt-1">
+                        Ao confirmar, o orçamento fica com status <strong>aberto</strong> para que as secretarias possam preencher conforme os parâmetros definidos.
+                        Revise regras de fonte, restrições, valores e prazos antes de liberar.
+                    </p>
+                    <div class="pt-3">
+                        <button type="button" wire:click="liberarPreenchimento"
+                            wire:confirm="{{ $jaLiberado ? 'O orçamento já está aberto. Confirma re-aplicar a liberação geral?' : 'Confirma a liberação do orçamento para preenchimento pelas secretarias?' }}"
+                            class="inline-flex items-center px-6 py-3 bg-green-600 border border-transparent rounded-md font-semibold text-sm text-white uppercase tracking-wide hover:bg-green-700 transition shadow-sm">
+                            {{ $jaLiberado ? 'Reaplicar liberação geral' : 'Liberar orçamento para preenchimento' }}
+                        </button>
+                    </div>
+                </section>
+
+                <section class="border-t border-gray-200 pt-6">
+                    <h4 class="text-base font-semibold text-gray-900">Re-liberar para uma secretaria específica</h4>
+                    <p class="text-sm text-gray-600 max-w-3xl mt-1">
+                        Use esta opção quando uma secretaria foi parametrizada após a liberação inicial, ou quando precisa de um novo prazo
+                        antes do prazo geral expirar. Ao confirmar, o orçamento é mantido aberto e um prazo estendido é registrado para a secretaria selecionada.
+                    </p>
+
+                    <form wire:submit="reliberarParaUnidade" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mt-4 max-w-4xl">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Secretaria parametrizada</label>
+                            <select wire:model="reliberarUnidadeId"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                                <option value="">Selecione…</option>
+                                @foreach ($unidadesParametrizadas as $up)
+                                    <option value="{{ $up['unidade_id'] }}">
+                                        {{ $up['unidade']?->codigo }} — {{ $up['unidade']?->descricao }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('reliberarUnidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Novo prazo</label>
+                            <input type="date" wire:model="reliberarPrazo"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                            @error('reliberarPrazo') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <button type="submit"
+                                @disabled($unidadesParametrizadas->isEmpty())
+                                class="w-full md:w-auto inline-flex justify-center items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                Re-liberar para esta secretaria
+                            </button>
+                        </div>
+                    </form>
+
+                    @if ($unidadesParametrizadas->isEmpty())
+                        <p class="mt-4 text-sm text-gray-500">
+                            Nenhuma secretaria parametrizada ainda. Cadastre valores em <em>"Valores por Secretaria"</em> antes de re-liberar.
+                        </p>
+                    @else
+                        <div class="overflow-x-auto rounded-lg border border-gray-200 mt-6 max-w-4xl">
+                            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-2 text-left font-medium text-gray-600">Secretaria</th>
+                                        <th class="px-4 py-2 text-right font-medium text-gray-600">Total liberado</th>
+                                        <th class="px-4 py-2 text-left font-medium text-gray-600">Prazo estendido</th>
+                                        <th class="px-4 py-2 text-left font-medium text-gray-600">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 bg-white">
+                                    @foreach ($unidadesParametrizadas as $up)
+                                        <tr wire:key="up-liberar-{{ $up['unidade_id'] }}">
+                                            <td class="px-4 py-2">{{ $up['unidade']?->codigo }} — {{ $up['unidade']?->descricao }}</td>
+                                            <td class="px-4 py-2 text-right font-medium whitespace-nowrap">
+                                                R$ {{ number_format($up['total_liberado'] / 100, 2, ',', '.') }}
+                                            </td>
+                                            <td class="px-4 py-2">
+                                                @if ($up['prazo_estendido'])
+                                                    {{ \Carbon\Carbon::parse($up['prazo_estendido'])->format('d/m/Y') }}
+                                                @else
+                                                    <span class="text-gray-400">—</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-4 py-2">
+                                                @if ($up['pode_editar'])
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                                        Pode preencher
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                                        Prazo expirado
+                                                    </span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </section>
             </div>
         </div>
     </div>

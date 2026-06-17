@@ -12,15 +12,23 @@ class GerenciarUsuarios extends Component
     use WithPagination;
 
     public bool $showModal = false;
+
     public ?int $editingUserId = null;
 
     public string $name = '';
+
     public string $email = '';
+
     public string $phone = '';
+
     public string $nome_secretario = '';
+
     public ?int $unidade_id = null;
+
     public string $password = '';
+
     public string $password_confirmation = '';
+
     public string $search = '';
 
     protected function rules(): array
@@ -99,13 +107,13 @@ class GerenciarUsuarios extends Component
 
         $this->showModal = false;
         $this->resetForm();
-        session()->flash('message', $this->editingUserId ? 'Usuário atualizado.' : 'Usuário criado.');
+        session()->flash('status', $this->editingUserId ? 'Usuário atualizado.' : 'Usuário criado.');
     }
 
     public function toggleActive(int $userId): void
     {
         $user = User::findOrFail($userId);
-        $user->update(['active' => !$user->active]);
+        $user->update(['active' => ! $user->active]);
     }
 
     public function excluirUsuario(int $userId): void
@@ -124,7 +132,7 @@ class GerenciarUsuarios extends Component
         $nome = $user->name;
         $user->delete();
 
-        session()->flash('message', "Usuário \"{$nome}\" excluído com sucesso.");
+        session()->flash('status', "Usuário \"{$nome}\" excluído com sucesso.");
     }
 
     public function closeModal(): void

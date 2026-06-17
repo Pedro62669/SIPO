@@ -1,18 +1,7 @@
 @php
     use App\Enums\ParametrizacaoClassificacao;
 
-    $classificacaoLabel = function (string $key) {
-        $enum = ParametrizacaoClassificacao::tryFrom($key);
-
-        return match ($enum) {
-            ParametrizacaoClassificacao::Geral => 'Geral',
-            ParametrizacaoClassificacao::Custeio => 'Custeio',
-            ParametrizacaoClassificacao::Pessoal => 'Pessoal',
-            ParametrizacaoClassificacao::Investimento => 'Investimento',
-            ParametrizacaoClassificacao::Terceirizacao => 'Terceirização',
-            default => $key === 'outros' ? 'Outros / sem vínculo' : ucfirst($key),
-        };
-    };
+    $classificacaoLabel = fn (string $key) => ParametrizacaoClassificacao::labelFor($key);
 @endphp
 
 <div>
@@ -21,11 +10,8 @@
             <p class="text-gray-600">Orçamento não encontrado.</p>
         </div>
     @else
-        @if (session('status'))
-            <div class="mb-4 rounded-md bg-green-50 p-4 text-sm text-green-800 border border-green-200">
-                {{ session('status') }}
-            </div>
-        @endif
+        <x-flash-messages />
+
 
         <div class="mb-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div>
@@ -63,6 +49,49 @@
             </div>
         </div>
 
+        @if ($totaisFonte && $fonteSelecionada)
+            <div class="mb-8">
+                <div class="flex items-center justify-between mb-2">
+                    <h4 class="text-sm font-semibold text-gray-700">
+                        Totais da fonte selecionada
+                        <span class="ml-1 inline-flex items-center rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-xs font-medium">
+                            {{ $fonteSelecionada->codigo }} — {{ \Illuminate\Support\Str::limit($fonteSelecionada->descricao ?? '', 60) }}
+                        </span>
+                    </h4>
+                    <button type="button" wire:click="$set('filtroFonteId', null)"
+                        class="text-xs text-gray-500 hover:text-gray-700">Limpar filtro</button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="rounded-lg bg-indigo-50 border border-indigo-100 p-4">
+                        <p class="text-xs text-indigo-700 uppercase tracking-wide">Receita total (fonte)</p>
+                        <p class="text-xl font-bold text-indigo-900 mt-1">
+                            R$ {{ number_format($totaisFonte['receita_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                    </div>
+                    <div class="rounded-lg bg-gray-50 border border-gray-100 p-4">
+                        <p class="text-xs text-gray-500 uppercase tracking-wide">Liberado (fonte)</p>
+                        <p class="text-xl font-bold text-gray-900 mt-1">
+                            R$ {{ number_format($totaisFonte['liberado_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                    </div>
+                    <div class="rounded-lg bg-blue-50 border border-blue-100 p-4">
+                        <p class="text-xs text-blue-700 uppercase tracking-wide">Preenchido (fonte)</p>
+                        <p class="text-xl font-bold text-blue-900 mt-1">
+                            R$ {{ number_format($totaisFonte['preenchido_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                    </div>
+                    <div class="rounded-lg border p-4 @if ($totaisFonte['saldo_receita_centavos'] < 0) bg-red-50 border-red-100 @else bg-emerald-50 border-emerald-100 @endif">
+                        <p class="text-xs uppercase tracking-wide @if ($totaisFonte['saldo_receita_centavos'] < 0) text-red-700 @else text-emerald-700 @endif">
+                            Saldo (receita − preenchido)
+                        </p>
+                        <p class="text-xl font-bold mt-1 @if ($totaisFonte['saldo_receita_centavos'] < 0) text-red-800 @else text-emerald-900 @endif">
+                            R$ {{ number_format($totaisFonte['saldo_receita_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <div class="bg-white shadow-sm sm:rounded-lg overflow-hidden mb-8">
             <div class="px-6 py-4 border-b border-gray-100">
                 <h4 class="font-medium text-gray-900">Por classificação</h4>
@@ -84,7 +113,7 @@
                                 <td class="px-4 py-3 text-gray-900">{{ $classificacaoLabel($row['classificacao']) }}</td>
                                 <td class="px-4 py-3 text-right">R$ {{ number_format($row['liberado_centavos'] / 100, 2, ',', '.') }}</td>
                                 <td class="px-4 py-3 text-right">R$ {{ number_format($row['preenchido_centavos'] / 100, 2, ',', '.') }}</td>
-                                <td class="px-4 py-3 text-right font-medium @if ($row['diferenca_centavos'] < 0) text-red-600 @elseif ($row['diferenca_centavos'] > 0) text-amber-700 @else text-gray-600 @endif">
+                                <td class="px-4 py-3 text-right font-medium @if ($row['diferenca_centavos'] < 0) text-red-600 @elseif ($row['diferenca_centavos'] > 0) text-emerald-700 @else text-gray-600 @endif">
                                     R$ {{ number_format($row['diferenca_centavos'] / 100, 2, ',', '.') }}
                                 </td>
                             </tr>
@@ -118,7 +147,7 @@
                                 <td class="px-4 py-3 text-gray-900">{{ $urow['unidade']->descricao }}</td>
                                 <td class="px-4 py-3 text-right">R$ {{ number_format($urow['liberado_centavos'] / 100, 2, ',', '.') }}</td>
                                 <td class="px-4 py-3 text-right">R$ {{ number_format($urow['preenchido_centavos'] / 100, 2, ',', '.') }}</td>
-                                <td class="px-4 py-3 text-right font-medium @if ($urow['diferenca_centavos'] < 0) text-red-600 @elseif ($urow['diferenca_centavos'] > 0) text-amber-700 @else text-gray-600 @endif">
+                                <td class="px-4 py-3 text-right font-medium @if ($urow['diferenca_centavos'] < 0) text-red-600 @elseif ($urow['diferenca_centavos'] > 0) text-emerald-700 @else text-gray-600 @endif">
                                     R$ {{ number_format($urow['diferenca_centavos'] / 100, 2, ',', '.') }}
                                 </td>
                             </tr>
@@ -133,14 +162,24 @@
         </div>
 
         <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
-            <div class="flex flex-col sm:flex-row sm:items-end gap-4">
-                <div class="max-w-md">
-                    <label for="filtro-unidade-cortes" class="block text-sm font-medium text-gray-700 mb-1">Filtrar linhas por unidade</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="filtro-unidade-cortes" class="block text-sm font-medium text-gray-700 mb-1">Filtrar por unidade</label>
                     <select id="filtro-unidade-cortes" wire:model.live="filtroUnidadeId"
                         class="block w-full rounded-md border-gray-300 shadow-sm text-sm">
                         <option value="">Todas</option>
                         @foreach ($unidadesFiltro as $u)
                             <option value="{{ $u->id }}">{{ $u->descricao }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="filtro-fonte-cortes" class="block text-sm font-medium text-gray-700 mb-1">Filtrar por fonte</label>
+                    <select id="filtro-fonte-cortes" wire:model.live="filtroFonteId"
+                        class="block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                        <option value="">Todas</option>
+                        @foreach ($fontesFiltro as $f)
+                            <option value="{{ $f->id }}">{{ $f->codigo }} — {{ \Illuminate\Support\Str::limit($f->descricao ?? '', 60) }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -162,7 +201,7 @@
                             <th class="px-4 py-3 text-left font-medium text-gray-600">Ação LOA</th>
                             <th class="px-4 py-3 text-left font-medium text-gray-600">Fonte</th>
                             <th class="px-4 py-3 text-right font-medium text-gray-600">Valor atual</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Corte</th>
+                            <th class="px-4 py-3 text-right font-medium text-gray-600">Última alteração</th>
                             <th class="px-4 py-3 text-right font-medium text-gray-600">Ações</th>
                         </tr>
                     </thead>
@@ -176,26 +215,44 @@
                                     {{ \Illuminate\Support\Str::limit($line->loaAcao?->nome ?? '—', 40) }}
                                 </td>
                                 <td class="px-4 py-3 text-gray-600 font-mono text-xs">{{ $line->fonte?->codigo ?? '—' }}</td>
-                                <td class="px-4 py-3 text-right font-medium text-gray-900">
-                                    R$ {{ number_format($line->valor, 0, ',', '.') }}
+                                <td class="px-4 py-3 text-right">
+                                    @if ($line->corte)
+                                        <span class="block text-[11px] text-gray-400 line-through">
+                                            R$ {{ number_format($line->corte->valor_original, 0, ',', '.') }}
+                                        </span>
+                                    @endif
+                                    <span class="block font-medium text-gray-900">
+                                        R$ {{ number_format($line->valor, 0, ',', '.') }}
+                                    </span>
                                 </td>
                                 <td class="px-4 py-3 text-right text-xs text-gray-600">
                                     @if ($line->corte)
-                                        <span class="text-amber-700">−R$ {{ number_format($line->corte->valor_original - $line->corte->valor_cortado, 0, ',', '.') }}</span>
+                                        @php($delta = (int) $line->corte->valor_cortado - (int) $line->corte->valor_original)
+                                        @if ($line->corte->tipo === 'aditivo')
+                                            <span class="text-emerald-700">+R$ {{ number_format(abs($delta), 0, ',', '.') }}</span>
+                                            <span class="block text-emerald-600 text-[10px] uppercase tracking-wide mt-0.5">Aditivo</span>
+                                        @else
+                                            <span class="text-red-600">−R$ {{ number_format(abs($delta), 0, ',', '.') }}</span>
+                                            <span class="block text-red-600 text-[10px] uppercase tracking-wide mt-0.5">Corte</span>
+                                        @endif
                                         <span class="block text-gray-400 mt-0.5">{{ $line->corte->updated_at?->format('d/m/Y H:i') }}</span>
                                     @else
                                         —
                                     @endif
                                 </td>
                                 <td class="px-4 py-3 text-right whitespace-nowrap">
-                                    @if ((int) $line->valor > 0)
-                                        <button type="button" wire:click="openCorteModal({{ $line->id }})"
-                                            class="text-indigo-600 hover:text-indigo-800 font-medium text-xs">
-                                            Corte
+                                    <div class="inline-flex gap-2">
+                                        @if ((int) $line->valor > 0)
+                                            <button type="button" wire:click="openCorteModal({{ $line->id }}, 'corte')"
+                                                class="text-red-600 hover:text-red-800 font-medium text-xs">
+                                                Corte
+                                            </button>
+                                        @endif
+                                        <button type="button" wire:click="openCorteModal({{ $line->id }}, 'aditivo')"
+                                            class="text-emerald-700 hover:text-emerald-900 font-medium text-xs">
+                                            Aditivo
                                         </button>
-                                    @else
-                                        <span class="text-gray-400 text-xs">—</span>
-                                    @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -216,7 +273,7 @@
         @if ($cortesRegistrados->isNotEmpty())
             <div class="bg-white shadow-sm sm:rounded-lg overflow-hidden mb-6">
                 <div class="px-6 py-4 border-b border-gray-100">
-                    <h4 class="font-medium text-gray-900">Registros de corte (últimos)</h4>
+                    <h4 class="font-medium text-gray-900">Registros de cortes e aditivos (últimos)</h4>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-sm">
@@ -224,19 +281,32 @@
                             <tr>
                                 <th class="px-4 py-3 text-left font-medium text-gray-600">Linha</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-600">Unidade</th>
+                                <th class="px-4 py-3 text-left font-medium text-gray-600">Tipo</th>
                                 <th class="px-4 py-3 text-right font-medium text-gray-600">De</th>
                                 <th class="px-4 py-3 text-right font-medium text-gray-600">Para</th>
+                                <th class="px-4 py-3 text-right font-medium text-gray-600">Δ</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-600">Admin</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-600">Atualizado</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-200">
                             @foreach ($cortesRegistrados as $corte)
+                                @php($delta = (int) $corte->valor_cortado - (int) $corte->valor_original)
                                 <tr wire:key="corte-{{ $corte->id }}">
                                     <td class="px-4 py-3 font-mono text-xs text-gray-600">{{ $corte->loa_preenchimento_id }}</td>
                                     <td class="px-4 py-3 text-gray-800">{{ $corte->loaPreenchimento?->unidade?->descricao ?? '—' }}</td>
+                                    <td class="px-4 py-3">
+                                        @if ($corte->tipo === 'aditivo')
+                                            <span class="inline-flex items-center rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-xs font-medium">Aditivo</span>
+                                        @else
+                                            <span class="inline-flex items-center rounded-full bg-red-50 text-red-600 px-2 py-0.5 text-xs font-medium">Corte</span>
+                                        @endif
+                                    </td>
                                     <td class="px-4 py-3 text-right">R$ {{ number_format($corte->valor_original, 0, ',', '.') }}</td>
                                     <td class="px-4 py-3 text-right font-medium">R$ {{ number_format($corte->valor_cortado, 0, ',', '.') }}</td>
+                                    <td class="px-4 py-3 text-right font-medium @if ($delta < 0) text-red-600 @elseif ($delta > 0) text-emerald-700 @else text-gray-500 @endif">
+                                        {{ $delta > 0 ? '+' : ($delta < 0 ? '−' : '') }}R$ {{ number_format(abs($delta), 0, ',', '.') }}
+                                    </td>
                                     <td class="px-4 py-3 text-gray-600">{{ $corte->admin?->name ?? '—' }}</td>
                                     <td class="px-4 py-3 text-gray-500 text-xs">{{ $corte->updated_at?->format('d/m/Y H:i') }}</td>
                                 </tr>
@@ -253,16 +323,51 @@
             <div class="fixed inset-0 bg-gray-500/75" wire:click="closeCorteModal"></div>
             <div class="flex min-h-full items-center justify-center p-4">
                 <div class="relative bg-white rounded-lg shadow-xl max-w-md w-full p-6" @click.stop>
-                    <h4 class="text-lg font-semibold text-gray-900 mb-4">Aplicar corte na linha</h4>
+                    @php($isAditivo = $corteTipo === 'aditivo')
+                    @php($delta = (int) $corteNovoValor - (int) $corteValorAtual)
+                    <h4 class="text-lg font-semibold text-gray-900 mb-4">
+                        {{ $isAditivo ? 'Aplicar aditivo na linha' : 'Aplicar corte na linha' }}
+                    </h4>
                     <form wire:submit="aplicarCorte" class="space-y-4">
                         <div>
-                            <p class="text-sm text-gray-600">Valor atual da linha (reais inteiros)</p>
-                            <p class="text-lg font-semibold text-gray-900">R$ {{ number_format($corteValorAtual, 0, ',', '.') }}</p>
+                            <span class="block text-sm font-medium text-gray-700 mb-1">Tipo de alteração</span>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="flex items-center gap-2 rounded-md border p-2 cursor-pointer text-sm
+                                    {{ !$isAditivo ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-200 text-gray-600' }}">
+                                    <input type="radio" wire:model.live="corteTipo" value="corte" class="text-red-600">
+                                    <span>Corte (−)</span>
+                                </label>
+                                <label class="flex items-center gap-2 rounded-md border p-2 cursor-pointer text-sm
+                                    {{ $isAditivo ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200 text-gray-600' }}">
+                                    <input type="radio" wire:model.live="corteTipo" value="aditivo" class="text-emerald-600">
+                                    <span>Aditivo (+)</span>
+                                </label>
+                            </div>
+                            @error('corteTipo')
+                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="rounded-md border border-gray-200 bg-gray-50 p-3">
+                                <p class="text-xs text-gray-500 uppercase tracking-wide">Valor anterior</p>
+                                <p class="text-lg font-semibold text-gray-900 mt-1">R$ {{ number_format($corteValorAtual, 0, ',', '.') }}</p>
+                            </div>
+                            <div class="rounded-md border p-3 {{ $isAditivo ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50' }}">
+                                <p class="text-xs uppercase tracking-wide {{ $isAditivo ? 'text-emerald-700' : 'text-red-700' }}">Valor após alteração</p>
+                                <p class="text-lg font-semibold mt-1 {{ $isAditivo ? 'text-emerald-900' : 'text-red-900' }}">R$ {{ number_format((int) $corteNovoValor, 0, ',', '.') }}</p>
+                            </div>
                         </div>
                         <div>
-                            <label for="corte-novo-valor" class="block text-sm font-medium text-gray-700">Novo valor após corte</label>
-                            <input id="corte-novo-valor" type="number" min="0" step="1" wire:model="corteNovoValor"
+                            <label for="corte-novo-valor" class="block text-sm font-medium text-gray-700">
+                                Informe o valor após alteração (reais inteiros)
+                            </label>
+                            <input id="corte-novo-valor" type="number" min="0" step="1" wire:model.live="corteNovoValor"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            @if ($delta !== 0)
+                                <p class="mt-1 text-xs {{ $delta > 0 ? 'text-emerald-700' : 'text-red-600' }}">
+                                    Diferença: {{ $delta > 0 ? '+' : '−' }}R$ {{ number_format(abs($delta), 0, ',', '.') }}
+                                </p>
+                            @endif
                             @error('corteNovoValor')
                                 <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                             @enderror
@@ -281,8 +386,9 @@
                                 Cancelar
                             </button>
                             <button type="submit"
-                                class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">
-                                Confirmar corte
+                                class="px-4 py-2 text-sm font-medium text-white rounded-md
+                                    {{ $isAditivo ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700' }}">
+                                {{ $isAditivo ? 'Confirmar aditivo' : 'Confirmar corte' }}
                             </button>
                         </div>
                     </form>

@@ -13,6 +13,10 @@ class Corte extends Model implements AuditableContract
 
     protected $guarded = [];
 
+    public const TIPO_CORTE = 'corte';
+
+    public const TIPO_ADITIVO = 'aditivo';
+
     /**
      * @return array<string, string>
      */
@@ -22,6 +26,16 @@ class Corte extends Model implements AuditableContract
             'valor_original' => 'integer',
             'valor_cortado' => 'integer',
         ];
+    }
+
+    public function isAditivo(): bool
+    {
+        return $this->tipo === self::TIPO_ADITIVO;
+    }
+
+    public function delta(): int
+    {
+        return (int) $this->valor_cortado - (int) $this->valor_original;
     }
 
     public function orcamento(): BelongsTo

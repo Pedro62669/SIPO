@@ -4,14 +4,16 @@ namespace App\Livewire\Usuario;
 
 use App\Enums\LoaAcaoStatus;
 use App\Enums\TipoAcao;
+use App\Livewire\Concerns\EnforceLoaEditavel;
 use App\Models\LoaAcao;
 use App\Models\Orcamento;
-use App\Models\Subunidade;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 
 class MetasAcoes extends Component
 {
+    use EnforceLoaEditavel;
+
     public int $orcamentoId;
 
     public ?int $subunidadeId = null;
@@ -43,6 +45,10 @@ class MetasAcoes extends Component
 
     public function openCreateModal(): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->closeEditModal();
         $this->reset(['newAcaoNome']);
         $this->newAcaoTipo = TipoAcao::Atividade->value;
@@ -64,6 +70,10 @@ class MetasAcoes extends Component
 
     public function saveNewAcao(): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->validate([
             'subunidadeId' => ['required', Rule::exists('subunidades', 'id')->where('unidade_id', auth()->user()->unidade_id)],
             'newAcaoNome' => 'required|string|max:255',
@@ -85,6 +95,10 @@ class MetasAcoes extends Component
 
     public function startEdit(int $id): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->closeCreateModal();
         $acao = $this->queryAcoes()->findOrFail($id);
         if ($acao->status === LoaAcaoStatus::Excluida) {
@@ -98,6 +112,10 @@ class MetasAcoes extends Component
 
     public function saveEdit(): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $this->validate([
             'editingAcaoId' => 'required|exists:loa_acoes,id',
             'editingNome' => 'required|string|max:255',
@@ -123,6 +141,10 @@ class MetasAcoes extends Component
 
     public function deleteAcao(int $id): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $acao = $this->queryAcoes()->findOrFail($id);
         $acao->update(['status' => LoaAcaoStatus::Excluida]);
         if ($this->editingAcaoId === $id) {
@@ -132,6 +154,10 @@ class MetasAcoes extends Component
 
     public function restoreAcao(int $id): void
     {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
         $acao = $this->queryAcoes()->findOrFail($id);
         $acao->update([
             'status' => $acao->acao_original_id ? LoaAcaoStatus::Ativa : LoaAcaoStatus::Nova,
@@ -166,6 +192,8 @@ class MetasAcoes extends Component
             'subunidades' => $subunidades,
             'acoes' => $acoes,
             'tiposAcao' => TipoAcao::cases(),
+            'podeEditar' => $this->podeEditarLoa(),
+            'prazoFinal' => $this->prazoFinalLoa(),
         ]);
     }
 }

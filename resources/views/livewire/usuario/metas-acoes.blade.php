@@ -32,19 +32,42 @@
             <p class="text-yellow-800">Seu usuário não está vinculado a uma unidade.</p>
         </div>
     @else
+        <x-flash-messages />
+
+        @if (!$podeEditar)
+            <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+                <svg class="w-5 h-5 text-amber-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
+                </svg>
+                <div class="text-sm text-amber-900">
+                    <p class="font-semibold">Modo somente consulta</p>
+                    <p class="mt-0.5">
+                        @if ($prazoFinal)
+                            O prazo de preenchimento encerrou em {{ $prazoFinal->format('d/m/Y') }}.
+                        @else
+                            A edição desta LOA não está mais disponível.
+                        @endif
+                        Nenhuma edição é permitida até a abertura de uma nova LOA ou prorrogação do prazo.
+                    </p>
+                </div>
+            </div>
+        @endif
+
         <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
             <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
                 <div>
                     <p class="text-sm text-gray-500">Orçamento LOA {{ $orcamento->ano }}</p>
                     <p class="text-lg font-semibold text-gray-900">{{ $unidade->descricao }}</p>
                 </div>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" wire:click="openCreateModal"
-                        class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 disabled:opacity-50"
-                        @disabled(!$subunidadeId)>
-                        Nova ação
-                    </button>
-                </div>
+                @if ($podeEditar)
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" wire:click="openCreateModal"
+                            class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 disabled:opacity-50"
+                            @disabled(!$subunidadeId)>
+                            Nova ação
+                        </button>
+                    </div>
+                @endif
             </div>
         </div>
 
@@ -99,7 +122,9 @@
                                         @endif
                                     </td>
                                     <td class="px-4 py-3 text-right whitespace-nowrap">
-                                        @if ($acao->status !== LoaAcaoStatus::Excluida)
+                                        @if (!$podeEditar)
+                                            <span class="text-xs text-gray-400">—</span>
+                                        @elseif ($acao->status !== LoaAcaoStatus::Excluida)
                                             <button type="button" wire:click="startEdit({{ $acao->id }})"
                                                 class="text-blue-600 hover:text-blue-800 text-xs font-medium mr-2">Editar</button>
                                             <button type="button" wire:click="deleteAcao({{ $acao->id }})"

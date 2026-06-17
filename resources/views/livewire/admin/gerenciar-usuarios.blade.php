@@ -1,15 +1,6 @@
 <div>
-    @if (session()->has('message'))
-        <div class="mb-4 bg-green-50 border-l-4 border-green-400 p-4">
-            <p class="text-green-700">{{ session('message') }}</p>
-        </div>
-    @endif
+    <x-flash-messages />
 
-    @if (session()->has('error'))
-        <div class="mb-4 bg-red-50 border-l-4 border-red-400 p-4">
-            <p class="text-red-700">{{ session('error') }}</p>
-        </div>
-    @endif
 
     <div class="flex justify-between items-center mb-6">
         <div class="w-1/3">

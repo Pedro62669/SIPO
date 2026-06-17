@@ -8,17 +8,30 @@
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             @php
-                $orcamentoAberto = \App\Models\Orcamento::where('status', 'aberto')->latest()->first();
+                $unidadeIdUser = auth()->user()->unidade_id;
+                $orcamentosAbertos = \App\Models\Orcamento::where('status', 'aberto')
+                    ->orderByDesc('ano')
+                    ->orderByDesc('id')
+                    ->get();
+                // Prioriza a LOA que o usuário realmente pode editar (prazo válido,
+                // possivelmente estendido para sua unidade). Cai para a mais recente
+                // só quando nenhuma estiver editável.
+                $orcamentoAberto = $orcamentosAbertos
+                    ->first(fn ($o) => $o->podeEditarPorUnidade($unidadeIdUser))
+                    ?? $orcamentosAbertos->first();
             @endphp
 
             @if($orcamentoAberto)
                 @php
+                    $unidadeIdAtual = auth()->user()->unidade_id;
                     $totalLiberadoCentavos = (int) \App\Models\ParametrizacaoSecretaria::where('orcamento_id', $orcamentoAberto->id)
-                        ->where('unidade_id', auth()->user()->unidade_id)->sum('valor_liberado');
+                        ->where('unidade_id', $unidadeIdAtual)->sum('valor_liberado');
                     $totalPreenchidoReais = (int) \App\Models\LoaPreenchimento::where('orcamento_id', $orcamentoAberto->id)
-                        ->where('unidade_id', auth()->user()->unidade_id)->sum('valor');
+                        ->where('unidade_id', $unidadeIdAtual)->sum('valor');
                     $totalPreenchidoCentavos = $totalPreenchidoReais * 100;
                     $percentual = $totalLiberadoCentavos > 0 ? round(($totalPreenchidoCentavos / $totalLiberadoCentavos) * 100) : 0;
+                    $podeEditar = $orcamentoAberto->podeEditarPorUnidade($unidadeIdAtual);
+                    $prazoFinal = $orcamentoAberto->prazoFinalParaUnidade($unidadeIdAtual);
                 @endphp
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg mb-6">
                     <div class="p-6">
@@ -26,10 +39,14 @@
                             <div>
                                 <h3 class="text-lg font-bold text-gray-900">
                                     {{ $orcamentoAberto->tipo->value }} {{ $orcamentoAberto->ano }} -
-                                    <span class="text-green-600">Aberto</span>
+                                    @if ($podeEditar)
+                                        <span class="text-green-600">Aberto</span>
+                                    @else
+                                        <span class="text-red-600">Prazo expirado</span>
+                                    @endif
                                 </h3>
                                 <p class="text-sm text-gray-500 mt-1">
-                                    Prazo para elaboração: {{ $orcamentoAberto->prazo_preenchimento?->format('d/m/Y') ?? 'Não definido' }}
+                                    Prazo para elaboração: {{ $prazoFinal?->format('d/m/Y') ?? 'Não definido' }}
                                 </p>
                             </div>
                             <div class="text-right">

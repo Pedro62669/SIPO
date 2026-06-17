@@ -3,15 +3,23 @@
 namespace App\Livewire\Usuario;
 
 use App\Enums\EnvioOrcamentoStatus;
+use App\Enums\LoaAcaoStatus;
 use App\Enums\ParametrizacaoClassificacao;
+use App\Livewire\Concerns\EnforceLoaEditavel;
 use App\Models\EnvioOrcamento;
+use App\Models\FonteRecurso;
+use App\Models\LoaAcao;
 use App\Models\LoaPreenchimento;
 use App\Models\Orcamento;
 use App\Models\ParametrizacaoSecretaria;
+use App\Models\Subunidade;
+use App\Services\NaturezaClassificacaoService;
 use Livewire\Component;
 
 class EnviarOrcamento extends Component
 {
+    use EnforceLoaEditavel;
+
     public int $orcamentoId;
 
     public function mount(int $orcamentoId): void
@@ -28,6 +36,26 @@ class EnviarOrcamento extends Component
             return;
         }
 
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
+        $pendencias = $this->subunidadesComPendencia($unidadeId);
+        if ($pendencias->isNotEmpty()) {
+            session()->flash(
+                'error',
+                'Preencha ao menos uma linha em todas as ações antes de enviar. '
+                .'Subunidades com pendência: '.$pendencias->pluck('label')->implode('; ').'.'
+            );
+
+            return;
+        }
+
+        $envioExistente = EnvioOrcamento::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->first();
+        $eraReenvio = $envioExistente?->status === EnvioOrcamentoStatus::Enviado;
+
         EnvioOrcamento::updateOrCreate(
             [
                 'orcamento_id' => $this->orcamentoId,
@@ -40,7 +68,45 @@ class EnviarOrcamento extends Component
             ]
         );
 
-        session()->flash('status', 'Orçamento enviado com sucesso.');
+        session()->flash(
+            'status',
+            $eraReenvio ? 'Orçamento reenviado com sucesso.' : 'Orçamento enviado com sucesso.'
+        );
+    }
+
+    /**
+     * Retorna, por subunidade do usuário, a lista de ações ativas que ainda
+     * não receberam nenhuma linha de preenchimento. Cada item:
+     *   ['subunidade' => Subunidade, 'acoes' => Collection<string>, 'label' => string]
+     */
+    private function subunidadesComPendencia(int $unidadeId): \Illuminate\Support\Collection
+    {
+        $subunidades = Subunidade::where('unidade_id', $unidadeId)
+            ->orderBy('codigo')
+            ->get();
+
+        $acoes = LoaAcao::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->whereNot('status', LoaAcaoStatus::Excluida)
+            ->get(['id', 'nome', 'subunidade_id']);
+
+        $acoesComLinhasIds = LoaPreenchimento::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->pluck('loa_acao_id')
+            ->unique();
+
+        return $subunidades->map(function ($sub) use ($acoes, $acoesComLinhasIds) {
+            $acoesSub = $acoes->where('subunidade_id', $sub->id);
+            $pendentes = $acoesSub->whereNotIn('id', $acoesComLinhasIds)->pluck('nome')->values();
+
+            return [
+                'subunidade' => $sub,
+                'total_acoes' => $acoesSub->count(),
+                'acoes_pendentes' => $pendentes,
+                'label' => trim(($sub->codigo ? $sub->codigo.' — ' : '').$sub->descricao),
+            ];
+        })->filter(fn ($row) => $row['acoes_pendentes']->isNotEmpty())
+            ->values();
     }
 
     private function classificacaoForLine(LoaPreenchimento $line): string
@@ -58,6 +124,11 @@ class EnviarOrcamento extends Component
 
         if ($param) {
             return $param->classificacao->value;
+        }
+
+        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
+        if ($slug !== null) {
+            return $slug;
         }
 
         $raw = $line->natureza?->classificacao;
@@ -127,13 +198,58 @@ class EnviarOrcamento extends Component
                 ->first();
         }
 
+        // Resumo por fonte (em centavos): liberado vem da parametrização, preenchido vem das linhas da LOA.
+        $fonteRows = collect();
+        if ($unidadeId) {
+            $liberadoPorFonte = ($params ?? collect())
+                ->groupBy('fonte_id')
+                ->map(fn ($g) => (int) $g->sum('valor_liberado'));
+
+            $preenchidoPorFonte = $preenchimentos
+                ->groupBy('fonte_id')
+                ->map(fn ($g) => (int) $g->sum(fn ($line) => (int) $line->valor * 100));
+
+            $fonteIds = $liberadoPorFonte->keys()
+                ->merge($preenchidoPorFonte->keys())
+                ->filter()
+                ->unique();
+
+            $fontes = FonteRecurso::whereIn('id', $fonteIds)->get()->keyBy('id');
+
+            $fonteRows = $fonteIds
+                ->map(function ($fonteId) use ($liberadoPorFonte, $preenchidoPorFonte, $fontes) {
+                    $fonte = $fontes->get($fonteId);
+                    $lib = (int) ($liberadoPorFonte[$fonteId] ?? 0);
+                    $pre = (int) ($preenchidoPorFonte[$fonteId] ?? 0);
+
+                    return [
+                        'fonte_id' => $fonteId,
+                        'codigo' => $fonte?->codigo ?? '—',
+                        'descricao' => $fonte?->descricao ?? 'Fonte não encontrada',
+                        'liberado_centavos' => $lib,
+                        'preenchido_centavos' => $pre,
+                        'diferenca_centavos' => $lib - $pre,
+                    ];
+                })
+                ->sortBy('codigo')
+                ->values();
+        }
+
+        $pendencias = $unidadeId ? $this->subunidadesComPendencia($unidadeId) : collect();
+        $preenchimentoCompleto = $pendencias->isEmpty() && $preenchimentos->isNotEmpty();
+
         return view('livewire.usuario.enviar-orcamento', [
             'orcamento' => $orcamento,
             'unidade' => auth()->user()->unidade,
             'rows' => $rows,
+            'fonteRows' => $fonteRows,
             'totalLiberadoCentavos' => $totalLiberado,
             'totalPreenchidoCentavos' => $totalPreenchido,
             'envio' => $envio,
+            'podeEditar' => $this->podeEditarLoa(),
+            'prazoFinal' => $this->prazoFinalLoa(),
+            'pendencias' => $pendencias,
+            'preenchimentoCompleto' => $preenchimentoCompleto,
         ]);
     }
 }

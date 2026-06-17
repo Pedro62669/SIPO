@@ -24,24 +24,12 @@ Route::middleware(['auth', 'verified', 'role:admin'])->prefix('admin')->name('ad
     Route::view('dashboard', 'admin.dashboard')->name('dashboard');
     Route::view('usuarios', 'admin.usuarios')->name('usuarios');
     Route::view('orcamento/novo', 'admin.orcamento.novo')->name('orcamento.novo');
-    Route::get('orcamento/{orcamento}/parametrizacao', function (Orcamento $orcamento) {
-        if ($orcamento->is_historico) {
-            return redirect()
-                ->route('admin.loa-historica.consultar')
-                ->with('status', 'LOAs anteriores são somente para consulta.');
-        }
-
-        return view('admin.orcamento.parametrizacao', ['orcamentoId' => $orcamento->id]);
-    })->name('orcamento.parametrizacao');
-    Route::get('orcamento/{orcamento}/cortes', function (Orcamento $orcamento) {
-        if ($orcamento->is_historico) {
-            return redirect()
-                ->route('admin.loa-historica.consultar')
-                ->with('status', 'LOAs anteriores são somente para consulta.');
-        }
-
-        return view('admin.orcamento.cortes', ['orcamentoId' => $orcamento->id]);
-    })->name('orcamento.cortes');
+    Route::middleware('orcamento.editavel')->group(function (): void {
+        Route::get('orcamento/{orcamento}/parametrizacao', fn (Orcamento $orcamento) => view('admin.orcamento.parametrizacao', ['orcamentoId' => $orcamento->id]))
+            ->name('orcamento.parametrizacao');
+        Route::get('orcamento/{orcamento}/cortes', fn (Orcamento $orcamento) => view('admin.orcamento.cortes', ['orcamentoId' => $orcamento->id]))
+            ->name('orcamento.cortes');
+    });
     Route::view('relatorios', 'admin.relatorios')->name('relatorios');
     Route::view('loa-historica/importar', 'admin.loa-historica.importar')->name('loa-historica.importar');
     Route::view('loa-historica/consultar', 'admin.loa-historica.consultar')->name('loa-historica.consultar');

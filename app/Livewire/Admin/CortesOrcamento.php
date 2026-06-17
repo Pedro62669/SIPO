@@ -4,10 +4,13 @@ namespace App\Livewire\Admin;
 
 use App\Enums\ParametrizacaoClassificacao;
 use App\Models\Corte;
+use App\Models\FonteRecurso;
 use App\Models\LoaPreenchimento;
 use App\Models\Orcamento;
 use App\Models\ParametrizacaoSecretaria;
 use App\Models\Unidade;
+use App\Services\NaturezaClassificacaoService;
+use App\Services\ReceitaDisponivelService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +27,8 @@ class CortesOrcamento extends Component
 
     public ?int $filtroUnidadeId = null;
 
+    public ?int $filtroFonteId = null;
+
     public bool $showCorteModal = false;
 
     public ?int $cortePreenchimentoId = null;
@@ -34,16 +39,19 @@ class CortesOrcamento extends Component
 
     public string $corteJustificativa = '';
 
+    public string $corteTipo = Corte::TIPO_CORTE;
+
     public function mount(int $orcamentoId): void
     {
-        if (Orcamento::whereKey($orcamentoId)->where('is_historico', true)->exists()) {
-            abort(403, 'LOAs anteriores são somente para consulta.');
-        }
-
         $this->orcamentoId = $orcamentoId;
     }
 
     public function updatedFiltroUnidadeId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFiltroFonteId(): void
     {
         $this->resetPage();
     }
@@ -65,6 +73,11 @@ class CortesOrcamento extends Component
             return $param->classificacao->value;
         }
 
+        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
+        if ($slug !== null) {
+            return $slug;
+        }
+
         $raw = $line->natureza?->classificacao;
         if (is_string($raw) && ($enum = ParametrizacaoClassificacao::tryFrom($raw))) {
             return $enum->value;
@@ -73,7 +86,7 @@ class CortesOrcamento extends Component
         return 'outros';
     }
 
-    public function openCorteModal(int $preenchimentoId): void
+    public function openCorteModal(int $preenchimentoId, string $tipo = Corte::TIPO_CORTE): void
     {
         $line = LoaPreenchimento::query()
             ->where('orcamento_id', $this->orcamentoId)
@@ -83,6 +96,9 @@ class CortesOrcamento extends Component
         $this->corteValorAtual = (int) $line->valor;
         $this->corteNovoValor = (int) $line->valor;
         $this->corteJustificativa = '';
+        $this->corteTipo = in_array($tipo, [Corte::TIPO_CORTE, Corte::TIPO_ADITIVO], true)
+            ? $tipo
+            : Corte::TIPO_CORTE;
         $this->showCorteModal = true;
     }
 
@@ -93,6 +109,7 @@ class CortesOrcamento extends Component
         $this->corteValorAtual = 0;
         $this->corteNovoValor = 0;
         $this->corteJustificativa = '';
+        $this->corteTipo = Corte::TIPO_CORTE;
     }
 
     public function aplicarCorte(): void
@@ -101,6 +118,7 @@ class CortesOrcamento extends Component
             'cortePreenchimentoId' => ['required', Rule::exists('loa_preenchimentos', 'id')->where('orcamento_id', $this->orcamentoId)],
             'corteNovoValor' => ['required', 'integer', 'min:0'],
             'corteJustificativa' => ['nullable', 'string', 'max:2000'],
+            'corteTipo' => ['required', Rule::in([Corte::TIPO_CORTE, Corte::TIPO_ADITIVO])],
         ]);
 
         DB::transaction(function (): void {
@@ -111,16 +129,30 @@ class CortesOrcamento extends Component
 
             $antes = (int) $line->valor;
 
-            if ($this->corteNovoValor > $antes) {
-                throw ValidationException::withMessages([
-                    'corteNovoValor' => 'O novo valor não pode ser maior que o valor atual da linha.',
-                ]);
-            }
+            if ($this->corteTipo === Corte::TIPO_CORTE) {
+                if ($this->corteNovoValor > $antes) {
+                    throw ValidationException::withMessages([
+                        'corteNovoValor' => 'O novo valor não pode ser maior que o valor atual da linha em um corte.',
+                    ]);
+                }
 
-            if ($this->corteNovoValor === $antes) {
-                throw ValidationException::withMessages([
-                    'corteNovoValor' => 'Informe um valor menor que o atual para registrar um corte.',
-                ]);
+                if ($this->corteNovoValor === $antes) {
+                    throw ValidationException::withMessages([
+                        'corteNovoValor' => 'Informe um valor menor que o atual para registrar um corte.',
+                    ]);
+                }
+            } else {
+                if ($this->corteNovoValor < $antes) {
+                    throw ValidationException::withMessages([
+                        'corteNovoValor' => 'O novo valor não pode ser menor que o valor atual da linha em um aditivo.',
+                    ]);
+                }
+
+                if ($this->corteNovoValor === $antes) {
+                    throw ValidationException::withMessages([
+                        'corteNovoValor' => 'Informe um valor maior que o atual para registrar um aditivo.',
+                    ]);
+                }
             }
 
             $line->update(['valor' => $this->corteNovoValor]);
@@ -129,6 +161,7 @@ class CortesOrcamento extends Component
                 ['loa_preenchimento_id' => $line->id],
                 [
                     'orcamento_id' => $this->orcamentoId,
+                    'tipo' => $this->corteTipo,
                     'valor_original' => $antes,
                     'valor_cortado' => $this->corteNovoValor,
                     'justificativa' => $this->corteJustificativa !== '' ? $this->corteJustificativa : null,
@@ -137,7 +170,9 @@ class CortesOrcamento extends Component
             );
         });
 
-        session()->flash('status', 'Corte aplicado e linha do LOA atualizada.');
+        session()->flash('status', $this->corteTipo === Corte::TIPO_ADITIVO
+            ? 'Aditivo aplicado e linha do LOA atualizada.'
+            : 'Corte aplicado e linha do LOA atualizada.');
         $this->closeCorteModal();
         $this->resetPage();
     }
@@ -227,6 +262,35 @@ class CortesOrcamento extends Component
         ];
     }
 
+    private function totaisFonte(int $fonteId, ?FonteRecurso $fonte = null): array
+    {
+        $fonte ??= FonteRecurso::find($fonteId);
+
+        $lib = (int) ParametrizacaoSecretaria::query()
+            ->where('orcamento_id', $this->orcamentoId)
+            ->where('fonte_id', $fonteId)
+            ->sum('valor_liberado');
+
+        $pre = (int) LoaPreenchimento::query()
+            ->where('orcamento_id', $this->orcamentoId)
+            ->where('fonte_id', $fonteId)
+            ->get()
+            ->sum(fn (LoaPreenchimento $l) => (int) $l->valor * 100);
+
+        $receita = $fonte
+            ? app(ReceitaDisponivelService::class)
+                ->totalReceitaCentavosPorCodigoFonte($this->orcamentoId, (string) $fonte->codigo)
+            : 0;
+
+        return [
+            'receita_centavos' => $receita,
+            'liberado_centavos' => $lib,
+            'preenchido_centavos' => $pre,
+            'diferenca_centavos' => $lib - $pre,
+            'saldo_receita_centavos' => $receita - $pre,
+        ];
+    }
+
     /**
      * @return LengthAwarePaginator<int, LoaPreenchimento>
      */
@@ -235,6 +299,7 @@ class CortesOrcamento extends Component
         return LoaPreenchimento::query()
             ->where('orcamento_id', $this->orcamentoId)
             ->when($this->filtroUnidadeId, fn ($q) => $q->where('unidade_id', $this->filtroUnidadeId))
+            ->when($this->filtroFonteId, fn ($q) => $q->where('fonte_id', $this->filtroFonteId))
             ->with(['unidade', 'subunidade', 'loaAcao', 'fonte', 'natureza', 'corte.admin'])
             ->orderBy('unidade_id')
             ->orderBy('subunidade_id')
@@ -254,6 +319,22 @@ class CortesOrcamento extends Component
 
         $unidadesFiltro = Unidade::query()->orderBy('descricao')->get();
 
+        $fontesFiltro = FonteRecurso::query()
+            ->whereIn('id', LoaPreenchimento::query()
+                ->where('orcamento_id', $this->orcamentoId)
+                ->select('fonte_id'))
+            ->orderBy('codigo')
+            ->get();
+
+        $fonteSelecionada = $this->filtroFonteId
+            ? $fontesFiltro->firstWhere('id', $this->filtroFonteId)
+                ?? FonteRecurso::find($this->filtroFonteId)
+            : null;
+
+        $totaisFonte = $orcamento && $this->filtroFonteId
+            ? $this->totaisFonte((int) $this->filtroFonteId, $fonteSelecionada)
+            : null;
+
         $cortesRegistrados = $orcamento
             ? Corte::query()
                 ->where('orcamento_id', $this->orcamentoId)
@@ -270,6 +351,9 @@ class CortesOrcamento extends Component
             'unidadeRows' => $unidadeRows,
             'totais' => $totais,
             'unidadesFiltro' => $unidadesFiltro,
+            'fontesFiltro' => $fontesFiltro,
+            'fonteSelecionada' => $fonteSelecionada,
+            'totaisFonte' => $totaisFonte,
             'cortesRegistrados' => $cortesRegistrados,
         ]);
     }
