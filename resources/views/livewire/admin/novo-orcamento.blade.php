@@ -95,13 +95,6 @@
                     <div wire:loading wire:target="receitaFile" class="text-sm text-blue-600 mt-1">Carregando arquivo...</div>
                 </div>
 
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Projeção da Receita (%)</label>
-                    <p class="text-xs text-gray-400 mb-1">Deixe vazio ou 0 para não aplicar. Use valores positivos para aumento ou negativos para redução.</p>
-                    <input wire:model="percentualProjecao" type="number" step="0.01" placeholder="Ex: 5 para +5%"
-                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                </div>
-
                 <div class="flex justify-between pt-4">
                     <div class="flex gap-2">
                         <button type="button" wire:click="voltarStep"

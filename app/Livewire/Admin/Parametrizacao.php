@@ -175,16 +175,24 @@ class Parametrizacao extends Component
     // --- Parametrizacao Secretaria ---
     public function addParametrizacao(): void
     {
+        // Se a unidade tem subunidades, a parametrização precisa ser atribuída a uma delas.
+        // Caso contrário, o valor sem subunidade fica "órfão": entra no total da unidade
+        // mas não aparece em nenhuma tela de preenchimento.
+        $unidadeTemSubunidades = $this->paramUnidadeId
+            && Subunidade::where('unidade_id', $this->paramUnidadeId)->exists();
+
         $this->validate([
             'paramUnidadeId' => 'required|exists:unidades,id',
             'paramSubunidadeId' => [
-                'nullable',
+                $unidadeTemSubunidades ? 'required' : 'nullable',
                 Rule::exists('subunidades', 'id')->where('unidade_id', $this->paramUnidadeId),
             ],
             'paramFonteId' => 'required|exists:fontes_recurso,id',
             'paramClassificacao' => ['required', Rule::enum(\App\Enums\ParametrizacaoClassificacao::class)],
             'paramPercentualAnterior' => 'nullable|numeric|min:0|max:999.99',
             'paramValorLiberado' => 'required|integer|min:0',
+        ], attributes: [
+            'paramSubunidadeId' => 'subunidade',
         ]);
 
         $parametrizacao = $this->editingParametrizacaoId

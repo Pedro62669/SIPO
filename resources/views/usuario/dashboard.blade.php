@@ -2,6 +2,11 @@
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
             Elaboração da LOA - {{ auth()->user()->unidade?->descricao ?? 'Sem unidade' }}
+            @unless (auth()->user()->ehPrincipal())
+                @if (auth()->user()->subunidade)
+                    <span class="text-gray-500 font-normal">/ {{ auth()->user()->subunidade->rotulo }}</span>
+                @endif
+            @endunless
         </h2>
     </x-slot>
 
@@ -60,6 +65,15 @@
                     </div>
                 </div>
 
+                @unless (auth()->user()->ehPrincipal())
+                    <div class="mb-6 rounded-md bg-blue-50 border border-blue-200 p-4 text-sm text-blue-900 flex items-start gap-2">
+                        <svg class="w-5 h-5 text-blue-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
+                        </svg>
+                        <p>Você preenche a sua parte da LOA. <strong>O envio é feito pelo secretário</strong>, que revisa o preenchimento antes de enviar.</p>
+                    </div>
+                @endunless
+
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     <a href="{{ route('usuario.loa.preencher', $orcamentoAberto) }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
                         <div class="p-6 text-center">
@@ -81,16 +95,7 @@
                         </div>
                     </a>
 
-                    <a href="{{ route('usuario.loa.obras', $orcamentoAberto) }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
-                        <div class="p-6 text-center">
-                            <svg class="h-12 w-12 text-orange-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
-                            </svg>
-                            <h4 class="font-medium text-gray-900">Obras</h4>
-                            <p class="text-xs text-gray-500 mt-1">Ações e valores de obras</p>
-                        </div>
-                    </a>
-
+@if (auth()->user()->ehPrincipal())
                     <a href="{{ route('usuario.loa.enviar', $orcamentoAberto) }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
                         <div class="p-6 text-center">
                             <svg class="h-12 w-12 text-purple-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -100,13 +105,24 @@
                             <p class="text-xs text-gray-500 mt-1">Submeter para aprovação</p>
                         </div>
                     </a>
+                    @endif
+
+                    <a href="{{ route('usuario.loas-recentes') }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
+                        <div class="p-6 text-center">
+                            <svg class="h-12 w-12 text-green-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <h4 class="font-medium text-gray-900">LOAs Recentes</h4>
+                            <p class="text-xs text-gray-500 mt-1">LOAs do sistema</p>
+                        </div>
+                    </a>
 
                     <a href="{{ route('usuario.loa-historica') }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
                         <div class="p-6 text-center">
                             <svg class="h-12 w-12 text-indigo-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
-                            <h4 class="font-medium text-gray-900">LOAs Anteriores</h4>
+                            <h4 class="font-medium text-gray-900">LOAs Antigos</h4>
                             <p class="text-xs text-gray-500 mt-1">Consultar histórico</p>
                         </div>
                     </a>
@@ -117,12 +133,22 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <a href="{{ route('usuario.loas-recentes') }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
+                        <div class="p-6 text-center">
+                            <svg class="h-12 w-12 text-green-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            <h4 class="font-medium text-gray-900">LOAs Recentes</h4>
+                            <p class="text-xs text-gray-500 mt-1">LOAs do sistema</p>
+                        </div>
+                    </a>
+
                     <a href="{{ route('usuario.loa-historica') }}" class="bg-white overflow-hidden shadow-sm sm:rounded-lg hover:shadow-md transition-shadow cursor-pointer">
                         <div class="p-6 text-center">
                             <svg class="h-12 w-12 text-indigo-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
-                            <h4 class="font-medium text-gray-900">LOAs Anteriores</h4>
+                            <h4 class="font-medium text-gray-900">LOAs Antigos</h4>
                             <p class="text-xs text-gray-500 mt-1">Consultar histórico</p>
                         </div>
                     </a>

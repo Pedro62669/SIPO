@@ -13,6 +13,7 @@ use App\Models\Programa;
 use App\Models\RegraFonte;
 use App\Models\Subunidade;
 use App\Models\Unidade;
+use App\Support\ImportacaoDadoValidator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,14 +38,28 @@ class ImportacaoService
 
         foreach ($rows as $row) {
             try {
+                $unidadeDescricao = trim((string) ($row['unidade_descricao'] ?? ''));
+                if (ImportacaoDadoValidator::pareceValorMonetario($unidadeDescricao)) {
+                    throw new \RuntimeException(
+                        'Descrição da unidade parece valor monetário (verifique colunas da planilha). Valor recebido: '.$unidadeDescricao
+                    );
+                }
+
                 $unidade = Unidade::firstOrCreate(
                     ['codigo' => $row['unidade_codigo']],
-                    ['descricao' => $row['unidade_descricao']]
+                    ['descricao' => $unidadeDescricao !== '' ? $unidadeDescricao : 'Unidade '.$row['unidade_codigo']]
                 );
+
+                $subunidadeDescricao = trim((string) ($row['subunidade_descricao'] ?? ''));
+                if (ImportacaoDadoValidator::pareceValorMonetario($subunidadeDescricao)) {
+                    throw new \RuntimeException(
+                        'Descrição da subunidade parece valor monetário (verifique colunas da planilha). Valor recebido: '.$subunidadeDescricao
+                    );
+                }
 
                 $subunidade = Subunidade::firstOrCreate(
                     ['unidade_id' => $unidade->id, 'codigo' => $row['subunidade_codigo']],
-                    ['descricao' => $row['subunidade_descricao']]
+                    ['descricao' => $subunidadeDescricao !== '' ? $subunidadeDescricao : 'Subunidade '.$row['subunidade_codigo']]
                 );
 
                 $programa = Programa::firstOrCreate(
@@ -62,7 +77,13 @@ class ImportacaoService
                     ['descricao' => $row['natureza_codigo']]
                 );
 
-                $fonteCodigo = $row['fonte_codigo'];
+                $fonteCodigo = trim((string) $row['fonte_codigo']);
+                if (ImportacaoDadoValidator::codigoFonteInvalido($fonteCodigo)) {
+                    throw new \RuntimeException(
+                        'Código da fonte inválido (parece valor monetário ou coluna errada). Valor recebido: '.$fonteCodigo
+                    );
+                }
+
                 if ($regrasFonte->has($fonteCodigo)) {
                     $fonteCodigo = $regrasFonte->get($fonteCodigo);
                 }

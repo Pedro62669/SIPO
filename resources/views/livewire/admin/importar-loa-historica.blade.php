@@ -217,7 +217,7 @@
                 </svg>
             </div>
             <h3 class="text-lg font-medium text-gray-900 mb-2">LOA {{ $orcamento?->ano }} importada com sucesso!</h3>
-            <p class="text-sm text-gray-500 mb-6">Os dados estão disponíveis para consulta na seção "Consultar LOAs Anteriores".</p>
+            <p class="text-sm text-gray-500 mb-6">Os dados estão disponíveis para consulta na seção "Consultar LOAs Antigos".</p>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8 text-left">
                 @if ($despesaResult)
@@ -257,7 +257,7 @@
                 </button>
                 <a href="{{ route('admin.loa-historica.consultar') }}"
                     class="inline-flex items-center justify-center px-6 py-2 bg-indigo-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-indigo-700 transition">
-                    Consultar LOAs Anteriores
+                    Consultar LOAs Antigos
                 </a>
                 <a href="{{ route('admin.loa-historica.importar') }}"
                     class="inline-flex items-center justify-center px-6 py-2 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest hover:bg-gray-50 transition">

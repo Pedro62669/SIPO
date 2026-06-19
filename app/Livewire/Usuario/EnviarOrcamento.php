@@ -24,11 +24,17 @@ class EnviarOrcamento extends Component
 
     public function mount(int $orcamentoId): void
     {
+        // Só o usuário principal vê a LOA completa montada e a envia.
+        // Usuários de fundo preenchem apenas a sua parte.
+        abort_unless(auth()->user()?->ehPrincipal(), 403);
+
         $this->orcamentoId = $orcamentoId;
     }
 
     public function enviar(): void
     {
+        abort_unless(auth()->user()?->ehPrincipal(), 403);
+
         $unidadeId = auth()->user()->unidade_id;
         if (! $unidadeId) {
             session()->flash('error', 'Usuário sem unidade vinculada.');
@@ -103,7 +109,7 @@ class EnviarOrcamento extends Component
                 'subunidade' => $sub,
                 'total_acoes' => $acoesSub->count(),
                 'acoes_pendentes' => $pendentes,
-                'label' => trim(($sub->codigo ? $sub->codigo.' — ' : '').$sub->descricao),
+                'label' => $sub->rotulo,
             ];
         })->filter(fn ($row) => $row['acoes_pendentes']->isNotEmpty())
             ->values();
@@ -111,6 +117,16 @@ class EnviarOrcamento extends Component
 
     private function classificacaoForLine(LoaPreenchimento $line): string
     {
+        // A classificação de uma linha é definida pela natureza escolhida
+        // (o preenchimento valida que a natureza pertence à classificação).
+        // A parametrização entra só como fallback quando a natureza não tem
+        // vínculo direto — caso contrário, fontes com mais de uma classificação
+        // (ex.: Pessoal e Custeio na mesma fonte) agrupariam tudo na primeira.
+        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
+        if ($slug !== null) {
+            return $slug;
+        }
+
         $param = ParametrizacaoSecretaria::query()
             ->where('orcamento_id', $line->orcamento_id)
             ->where('unidade_id', $line->unidade_id)
@@ -126,11 +142,6 @@ class EnviarOrcamento extends Component
             return $param->classificacao->value;
         }
 
-        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
-        if ($slug !== null) {
-            return $slug;
-        }
-
         $raw = $line->natureza?->classificacao;
         if (is_string($raw) && ($enum = ParametrizacaoClassificacao::tryFrom($raw))) {
             return $enum->value;
@@ -144,96 +155,90 @@ class EnviarOrcamento extends Component
         $unidadeId = auth()->user()->unidade_id;
         $orcamento = Orcamento::find($this->orcamentoId);
 
-        $liberado = collect();
+        $params = collect();
+        $preenchimentos = collect();
         $totalLiberado = 0;
+        $totalPreenchido = 0;
+        $rows = collect();
+
         if ($unidadeId) {
             $params = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidadeId)
                 ->get();
-            $liberado = $params->groupBy(fn ($p) => $p->classificacao->value)
-                ->map(fn ($group) => (int) $group->sum('valor_liberado'));
             $totalLiberado = (int) $params->sum('valor_liberado');
-        }
 
-        $preenchimentos = collect();
-        $preenchidoPorClass = [];
-        if ($unidadeId) {
             $preenchimentos = LoaPreenchimento::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidadeId)
                 ->with(['natureza', 'fonte', 'subunidade'])
                 ->get();
+            $totalPreenchido = (int) $preenchimentos->sum(fn ($l) => (int) $l->valor * 100);
 
-            // valor_liberado (parametrização) está em centavos; LoaPreenchimento.valor em reais inteiros.
-            foreach ($preenchimentos as $line) {
-                $key = $this->classificacaoForLine($line);
-                $preenchidoPorClass[$key] = ($preenchidoPorClass[$key] ?? 0) + ((int) $line->valor * 100);
-            }
-        }
-
-        $preenchido = collect($preenchidoPorClass);
-        $totalPreenchido = (int) $preenchimentos->sum(fn (LoaPreenchimento $line) => (int) $line->valor * 100);
-
-        $keys = $liberado->keys()
-            ->merge($preenchido->keys())
-            ->unique()
-            ->sort()
-            ->values();
-
-        $rows = $keys->map(function (string $key) use ($liberado, $preenchido) {
-            $lib = (int) ($liberado[$key] ?? 0);
-            $pre = (int) ($preenchido[$key] ?? 0);
-
-            return [
-                'classificacao' => $key,
-                'liberado_centavos' => $lib,
-                'preenchido_centavos' => $pre,
-                'diferenca_centavos' => $lib - $pre,
-            ];
-        });
-
-        $envio = null;
-        if ($unidadeId) {
-            $envio = EnvioOrcamento::where('orcamento_id', $this->orcamentoId)
-                ->where('unidade_id', $unidadeId)
-                ->first();
-        }
-
-        // Resumo por fonte (em centavos): liberado vem da parametrização, preenchido vem das linhas da LOA.
-        $fonteRows = collect();
-        if ($unidadeId) {
-            $liberadoPorFonte = ($params ?? collect())
-                ->groupBy('fonte_id')
+            // Liberado por classificação e por classificação|fonte
+            $liberadoPorCls = $params->groupBy(fn ($p) => $p->classificacao->value)
+                ->map(fn ($g) => (int) $g->sum('valor_liberado'));
+            $liberadoPorClsFonte = $params->groupBy(fn ($p) => $p->classificacao->value.'|'.$p->fonte_id)
                 ->map(fn ($g) => (int) $g->sum('valor_liberado'));
 
-            $preenchidoPorFonte = $preenchimentos
-                ->groupBy('fonte_id')
-                ->map(fn ($g) => (int) $g->sum(fn ($line) => (int) $line->valor * 100));
+            // Preenchido por classificação e por classificação|fonte
+            $preenchidoPorCls = [];
+            $preenchidoPorClsFonte = [];
+            foreach ($preenchimentos as $line) {
+                $cls = $this->classificacaoForLine($line);
+                $preenchidoPorCls[$cls] = ($preenchidoPorCls[$cls] ?? 0) + ((int) $line->valor * 100);
+                $preenchidoPorClsFonte[$cls.'|'.$line->fonte_id] = ($preenchidoPorClsFonte[$cls.'|'.$line->fonte_id] ?? 0) + ((int) $line->valor * 100);
+            }
+            $preenchidoPorCls = collect($preenchidoPorCls);
+            $preenchidoPorClsFonte = collect($preenchidoPorClsFonte);
 
-            $fonteIds = $liberadoPorFonte->keys()
-                ->merge($preenchidoPorFonte->keys())
-                ->filter()
-                ->unique();
+            $allFonteIds = $params->pluck('fonte_id')
+                ->merge($preenchimentos->pluck('fonte_id'))
+                ->filter()->unique();
+            $fontes = FonteRecurso::whereIn('id', $allFonteIds)->get()->keyBy('id');
 
-            $fontes = FonteRecurso::whereIn('id', $fonteIds)->get()->keyBy('id');
+            $clsKeys = $liberadoPorCls->keys()
+                ->merge($preenchidoPorCls->keys())
+                ->unique()->sort()->values();
 
-            $fonteRows = $fonteIds
-                ->map(function ($fonteId) use ($liberadoPorFonte, $preenchidoPorFonte, $fontes) {
-                    $fonte = $fontes->get($fonteId);
-                    $lib = (int) ($liberadoPorFonte[$fonteId] ?? 0);
-                    $pre = (int) ($preenchidoPorFonte[$fonteId] ?? 0);
+            $rows = $clsKeys->map(function (string $cls) use ($liberadoPorCls, $preenchidoPorCls, $liberadoPorClsFonte, $preenchidoPorClsFonte, $fontes) {
+                $lib = (int) ($liberadoPorCls[$cls] ?? 0);
+                $pre = (int) ($preenchidoPorCls[$cls] ?? 0);
 
-                    return [
-                        'fonte_id' => $fonteId,
-                        'codigo' => $fonte?->codigo ?? '—',
-                        'descricao' => $fonte?->descricao ?? 'Fonte não encontrada',
-                        'liberado_centavos' => $lib,
-                        'preenchido_centavos' => $pre,
-                        'diferenca_centavos' => $lib - $pre,
-                    ];
-                })
-                ->sortBy('codigo')
-                ->values();
+                $libFonteIds = $liberadoPorClsFonte->keys()
+                    ->filter(fn ($k) => str_starts_with($k, $cls.'|'))
+                    ->map(fn ($k) => (int) explode('|', $k, 2)[1]);
+                $preFonteIds = $preenchidoPorClsFonte->keys()
+                    ->filter(fn ($k) => str_starts_with($k, $cls.'|'))
+                    ->map(fn ($k) => (int) explode('|', $k, 2)[1]);
+
+                $fonteDetails = $libFonteIds->merge($preFonteIds)->filter()->unique()
+                    ->map(function ($fonteId) use ($cls, $liberadoPorClsFonte, $preenchidoPorClsFonte, $fontes) {
+                        $fonte = $fontes->get($fonteId);
+                        $fLib = (int) ($liberadoPorClsFonte[$cls.'|'.$fonteId] ?? 0);
+                        $fPre = (int) ($preenchidoPorClsFonte[$cls.'|'.$fonteId] ?? 0);
+
+                        return [
+                            'fonte_id' => $fonteId,
+                            'codigo' => $fonte?->codigo ?? '—',
+                            'descricao' => $fonte?->descricao ?? 'Fonte não encontrada',
+                            'liberado_centavos' => $fLib,
+                            'preenchido_centavos' => $fPre,
+                            'diferenca_centavos' => $fLib - $fPre,
+                        ];
+                    })->sortBy('codigo')->values();
+
+                return [
+                    'classificacao' => $cls,
+                    'liberado_centavos' => $lib,
+                    'preenchido_centavos' => $pre,
+                    'diferenca_centavos' => $lib - $pre,
+                    'fontes' => $fonteDetails,
+                ];
+            });
         }
+
+        $envio = $unidadeId
+            ? EnvioOrcamento::where('orcamento_id', $this->orcamentoId)->where('unidade_id', $unidadeId)->first()
+            : null;
 
         $pendencias = $unidadeId ? $this->subunidadesComPendencia($unidadeId) : collect();
         $preenchimentoCompleto = $pendencias->isEmpty() && $preenchimentos->isNotEmpty();
@@ -242,7 +247,6 @@ class EnviarOrcamento extends Component
             'orcamento' => $orcamento,
             'unidade' => auth()->user()->unidade,
             'rows' => $rows,
-            'fonteRows' => $fonteRows,
             'totalLiberadoCentavos' => $totalLiberado,
             'totalPreenchidoCentavos' => $totalPreenchido,
             'envio' => $envio,

@@ -8,7 +8,11 @@
         && today()->gt($orcamento->prazo_preenchimento);
 @endphp
 
-@if ($orcamento->status !== \App\Enums\OrcamentoStatus::Aberto)
+@if ($orcamento->status === \App\Enums\OrcamentoStatus::Rascunho)
+    <span {{ $attributes->merge(['class' => 'inline-flex rounded-full bg-yellow-100 px-2.5 py-0.5 text-xs font-semibold text-yellow-700']) }}>
+        Em elaboração
+    </span>
+@elseif ($orcamento->status === \App\Enums\OrcamentoStatus::Finalizado)
     <span {{ $attributes->merge(['class' => 'inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700']) }}>
         Finalizado
     </span>

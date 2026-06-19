@@ -16,7 +16,7 @@
     };
     $tipoLabel = fn (?TipoAcao $t) => match ($t) {
         TipoAcao::OperacoesEspeciais => 'Op. especiais',
-        TipoAcao::Obras => 'Obras',
+        TipoAcao::Obras => 'Projeto',
         TipoAcao::Atividade => 'Atividade',
         default => '—',
     };
@@ -33,6 +33,15 @@
         </div>
     @else
         <x-flash-messages />
+
+        @if ($travadoSubunidade)
+            <div class="mb-4 rounded-md bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900 flex items-start gap-2">
+                <svg class="w-4 h-4 text-blue-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
+                </svg>
+                <p>Você gerencia as ações do seu fundo. <strong>Você não envia a LOA</strong> — o secretário revisa e faz o envio final.</p>
+            </div>
+        @endif
 
         @if (!$podeEditar)
             <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
@@ -63,7 +72,7 @@
                     <div class="flex flex-wrap gap-2">
                         <button type="button" wire:click="openCreateModal"
                             class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 disabled:opacity-50"
-                            @disabled(!$subunidadeId)>
+                            @disabled(!$subunidadeId && !$semSubunidade)>
                             Nova ação
                         </button>
                     </div>
@@ -71,18 +80,34 @@
             </div>
         </div>
 
-        <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
-            <label for="sub-meta" class="block text-sm font-medium text-gray-700 mb-2">Subunidade</label>
-            <select id="sub-meta" wire:model.live="subunidadeId"
-                class="block w-full max-w-md rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                <option value="">Selecione...</option>
-                @foreach ($subunidades as $sub)
-                    <option value="{{ $sub->id }}">{{ $sub->codigo }} — {{ $sub->descricao }}</option>
-                @endforeach
-            </select>
-        </div>
+        @if ($semSubunidade)
+            <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Subunidade</label>
+                <div class="block w-full max-w-md rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                    {{ $unidade->descricao }}
+                </div>
+            </div>
+        @elseif ($travadoSubunidade)
+            <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Fundo</label>
+                <div class="block w-full max-w-md rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                    {{ $subunidades->first()?->rotulo ?? '—' }}
+                </div>
+            </div>
+        @else
+            <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
+                <label for="sub-meta" class="block text-sm font-medium text-gray-700 mb-2">Subunidade</label>
+                <select id="sub-meta" wire:model.live="subunidadeId"
+                    class="block w-full max-w-md rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                    <option value="">Selecione...</option>
+                    @foreach ($subunidades as $sub)
+                        <option value="{{ $sub->id }}">{{ $sub->rotulo }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
 
-        @if ($subunidadeId)
+        @if ($subunidadeId || $semSubunidade)
             <div class="bg-white shadow-sm sm:rounded-lg overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 text-sm">

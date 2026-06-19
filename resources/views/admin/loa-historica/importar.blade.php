@@ -4,7 +4,7 @@
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">Importar LOA Histórica</h2>
             <a href="{{ route('admin.loa-historica.consultar') }}"
                 class="text-sm text-indigo-600 hover:text-indigo-800 font-medium">
-                &larr; Consultar LOAs Anteriores
+                &larr; Consultar LOAs Antigos
             </a>
         </div>
     </x-slot>

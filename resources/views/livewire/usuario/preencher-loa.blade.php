@@ -10,6 +10,22 @@
     @else
         <x-flash-messages />
 
+        @if ($travadoSubunidade)
+            <div class="mb-4 rounded-md bg-blue-50 border border-blue-200 p-4 flex items-start gap-3">
+                <svg class="w-5 h-5 text-blue-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
+                </svg>
+                <div class="text-sm text-blue-900">
+                    <p class="font-semibold">Você preenche apenas a sua parte</p>
+                    <p class="mt-0.5">
+                        Os valores são salvos automaticamente ao lançar. <strong>Você não envia a LOA</strong> —
+                        o secretário da sua secretaria revisa o preenchimento e faz o envio final.
+                        Você pode ajustar quantas vezes precisar enquanto o prazo estiver aberto.
+                    </p>
+                </div>
+            </div>
+        @endif
+
         @if (!$podeEditar)
             <div class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
                 <svg class="w-5 h-5 text-amber-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -78,21 +94,34 @@
         </div>
 
         {{-- Subunidade --}}
-        <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
-            <label for="subunidade" class="block text-sm font-medium text-gray-700 mb-2">Subunidade</label>
-            <select id="subunidade" wire:model.live="subunidadeId"
-                class="block w-full max-w-md rounded-md border-gray-300 shadow-sm focus:border-brand-primary focus:ring-brand-primary text-sm">
-                <option value="">Selecione...</option>
-                @foreach ($subunidades as $sub)
-                    <option value="{{ $sub->id }}">{{ $sub->codigo }} — {{ $sub->descricao }}</option>
-                @endforeach
-            </select>
-            @if ($subunidades->isEmpty())
-                <p class="mt-2 text-sm text-amber-600">Nenhuma subunidade cadastrada para esta unidade.</p>
-            @endif
-        </div>
+        @if ($semSubunidade)
+            <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Subunidade</label>
+                <div class="block w-full max-w-md rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                    {{ $unidade->descricao }}
+                </div>
+            </div>
+        @elseif ($travadoSubunidade)
+            <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Fundo</label>
+                <div class="block w-full max-w-md rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                    {{ $subunidades->first()?->rotulo ?? '—' }}
+                </div>
+            </div>
+        @else
+            <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
+                <label for="subunidade" class="block text-sm font-medium text-gray-700 mb-2">Subunidade</label>
+                <select id="subunidade" wire:model.live="subunidadeId"
+                    class="block w-full max-w-md rounded-md border-gray-300 shadow-sm focus:border-brand-primary focus:ring-brand-primary text-sm">
+                    <option value="">Selecione...</option>
+                    @foreach ($subunidades as $sub)
+                        <option value="{{ $sub->id }}">{{ $sub->rotulo }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
 
-        @if ($subunidadeId && $totalAcoes > 0)
+        @if (($subunidadeId || $semSubunidade) && $totalAcoes > 0)
             @php
                 $percentualAcoes = $totalAcoes > 0 ? round(($acoesPreenchidas / $totalAcoes) * 100) : 0;
                 $pendentes = $totalAcoes - $acoesPreenchidas;
@@ -119,7 +148,11 @@
                             </p>
                             <p class="text-xs text-gray-500">
                                 @if ($pendentes === 0)
-                                    Todas as ações desta subunidade já possuem ao menos uma linha.
+                                    @if ($travadoSubunidade)
+                                        ✓ Preenchimento completo e salvo. Você não precisa enviar — o secretário vai revisar e enviar.
+                                    @else
+                                        Todas as ações desta subunidade já possuem ao menos uma linha.
+                                    @endif
                                 @else
                                     {{ $pendentes }} {{ $pendentes === 1 ? 'ação ainda está' : 'ações ainda estão' }} sem nenhuma linha lançada.
                                 @endif
@@ -158,7 +191,20 @@
             </div>
         @endif
 
-        @if ($subunidadeId)
+        @if ($subunidadeId || $semSubunidade)
+            @if ($podeEditar)
+                <div class="flex items-center justify-between gap-3 mb-4">
+                    <p class="text-sm text-gray-600">{{ $semSubunidade ? 'Ações da secretaria' : 'Ações da subunidade selecionada' }}</p>
+                    <button type="button" wire:click="openCreateAcao"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 bg-brand-primary border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-primary-dark">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Nova ação
+                    </button>
+                </div>
+            @endif
+
             @forelse ($loaAcoes as $loaAcao)
                 <div class="bg-white shadow-sm sm:rounded-lg mb-4 overflow-hidden" wire:key="loa-acao-{{ $loaAcao->id }}"
                     x-data="{ open: true }">
@@ -260,7 +306,10 @@
                                                         x-model="display"
                                                         x-on:input="update($event.target.value)"
                                                         placeholder="R$ 0"
-                                                        class="w-36 rounded-md border-gray-300 text-sm text-right">
+                                                        class="w-36 rounded-md border-gray-300 text-sm text-right @error('editingValor') border-red-500 @enderror">
+                                                    @error('editingValor')
+                                                        <p class="mt-1 text-xs text-red-600 text-left">{{ $message }}</p>
+                                                    @enderror
                                                 @else
                                                     R$ {{ number_format($line->valor, 0, ',', '.') }}
                                                 @endif
@@ -351,9 +400,28 @@
                                         </tr>
                                     @endforeach
                                 </tbody>
+                                <tfoot class="bg-gray-50 border-t-2 border-gray-200">
+                                    <tr>
+                                        <td colspan="3" class="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
+                                            Total preenchido nesta ação
+                                        </td>
+                                        <td class="px-3 py-2 text-right font-bold text-gray-900">
+                                            R$ {{ number_format($lines->sum('valor'), 0, ',', '.') }}
+                                        </td>
+                                        <td colspan="2"></td>
+                                    </tr>
+                                </tfoot>
                             </table>
 
                             @if ($podeEditar)
+                                @error('sugestaoValores.' . $loaAcao->id)
+                                    <div class="mt-3 flex items-start gap-2 rounded-md bg-red-50 border border-red-300 px-4 py-3">
+                                        <svg class="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-.75-9.75a.75.75 0 011.5 0v3.5a.75.75 0 01-1.5 0v-3.5zm.75 6a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd"/>
+                                        </svg>
+                                        <p class="text-sm font-medium text-red-700">{{ $message }}</p>
+                                    </div>
+                                @enderror
                                 <div class="flex justify-end gap-2 mt-3">
                                     <button type="button" wire:click="openAddLine({{ $loaAcao->id }})"
                                         class="inline-flex items-center px-3 py-2 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest hover:bg-gray-50">
@@ -372,7 +440,7 @@
                 </div>
             @empty
                 <div class="bg-white shadow-sm sm:rounded-lg p-8 text-center text-gray-500">
-                    Nenhuma ação da LOA para esta subunidade. Importe despesas ou cadastre ações em Metas e Ações.
+                    Nenhuma ação da LOA {{ $semSubunidade ? 'para esta secretaria' : 'para esta subunidade' }}. Importe despesas ou cadastre ações em Metas e Ações.
                 </div>
             @endforelse
 
@@ -382,6 +450,61 @@
                 </div>
             @endif
         @endif
+    @endif
+
+    {{-- Modal nova ação --}}
+    @if ($showCreateAcao)
+        @php
+            $tipoLabel = fn (?\App\Enums\TipoAcao $t) => match ($t) {
+                \App\Enums\TipoAcao::OperacoesEspeciais => 'Op. especiais',
+                \App\Enums\TipoAcao::Obras => 'Projeto',
+                \App\Enums\TipoAcao::Atividade => 'Atividade',
+                default => '—',
+            };
+        @endphp
+        <div class="fixed inset-0 z-50 overflow-y-auto" aria-modal="true">
+            <div class="fixed inset-0 bg-gray-500/75 transition-opacity" wire:click="closeCreateAcao"></div>
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-lg w-full p-6" @click.stop>
+                    <h4 class="text-lg font-semibold text-gray-900 mb-4">Nova ação</h4>
+                    <form wire:submit="saveNewAcao" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Nome</label>
+                            <input type="text" wire:model="newAcaoNome"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-primary focus:ring-brand-primary text-sm">
+                            @error('newAcaoNome')
+                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Tipo</label>
+                            <select wire:model="newAcaoTipo"
+                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-primary focus:ring-brand-primary text-sm">
+                                @foreach ($tiposAcao as $tipo)
+                                    <option value="{{ $tipo->value }}">{{ $tipoLabel($tipo) }}</option>
+                                @endforeach
+                            </select>
+                            @error('newAcaoTipo')
+                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        @error('subunidadeId')
+                            <p class="text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" wire:click="closeCreateAcao"
+                                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">
+                                Cancelar
+                            </button>
+                            <button type="submit"
+                                class="px-4 py-2 text-sm font-medium text-white bg-brand-primary border border-transparent rounded-md hover:bg-brand-primary-dark">
+                                Criar
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     @endif
 
     {{-- Modal nova linha --}}
@@ -426,7 +549,7 @@
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Fonte</label>
-                            <select wire:model="fonteId"
+                            <select wire:model.live="fonteId"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-primary focus:ring-brand-primary text-sm">
                                 <option value="">Selecione...</option>
                                 @foreach ($fontes as $f)
@@ -436,6 +559,13 @@
                             @error('fonteId')
                                 <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                             @enderror
+                            @if ($saldoDisponivelModalCentavos !== null)
+                                @php $saldoReais = $saldoDisponivelModalCentavos / 100; @endphp
+                                <p class="mt-1 text-xs font-medium {{ $saldoReais > 0 ? 'text-green-700' : 'text-red-600' }}">
+                                    Saldo disponível ({{ collect(\App\Enums\ParametrizacaoClassificacao::cases())->firstWhere('value', $linhaClassificacao)?->label() ?? $linhaClassificacao }}):
+                                    R$ {{ number_format($saldoReais, 2, ',', '.') }}
+                                </p>
+                            @endif
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Detalhamento</label>

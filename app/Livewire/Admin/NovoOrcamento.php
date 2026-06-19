@@ -35,8 +35,6 @@ class NovoOrcamento extends Component
     // Etapa 2 - Receita
     public $receitaFile = null;
 
-    public ?float $percentualProjecao = null;
-
     public ?array $receitaResult = null;
 
     // Etapa 3 - Despesa
@@ -67,7 +65,7 @@ class NovoOrcamento extends Component
         $orcamento = Orcamento::create([
             'ano' => $this->ano,
             'tipo' => OrcamentoTipo::from($this->tipo),
-            'status' => OrcamentoStatus::Aberto,
+            'status' => OrcamentoStatus::Rascunho,
             'prazo_preenchimento' => $this->prazo_preenchimento,
             'periodo_ppa_inicio' => $this->tipo === 'PPA' ? $this->periodo_ppa_inicio : null,
             'periodo_ppa_fim' => $this->tipo === 'PPA' ? $this->periodo_ppa_fim : null,
@@ -95,17 +93,6 @@ class NovoOrcamento extends Component
         Excel::import($import, $this->receitaFile->getRealPath());
 
         $count = Receita::where('orcamento_id', $this->orcamento_id)->count();
-
-        if ($this->percentualProjecao && $this->percentualProjecao != 0) {
-            $receitas = Receita::where('orcamento_id', $this->orcamento_id)->get();
-            foreach ($receitas as $receita) {
-                $projetado = (int) round($receita->valor * (1 + $this->percentualProjecao / 100));
-                $receita->update([
-                    'percentual_projecao' => $this->percentualProjecao,
-                    'valor_projetado' => $projetado,
-                ]);
-            }
-        }
 
         $totalValor = Receita::where('orcamento_id', $this->orcamento_id)->sum('valor');
 

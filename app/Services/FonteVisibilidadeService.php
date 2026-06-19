@@ -16,6 +16,10 @@ class FonteVisibilidadeService
 
     public function fonteEhPermitidaParaUnidade(FonteRecurso $fonte, ?Unidade $unidade): bool
     {
+        if ($this->unidadeEhFazenda($unidade)) {
+            return true;
+        }
+
         return match ($this->categoriaPorCodigo((string) $fonte->codigo)) {
             'educacao' => $this->unidadeEhEducacao($unidade),
             'saude' => $this->unidadeEhSaude($unidade),
@@ -32,6 +36,11 @@ class FonteVisibilidadeService
             $numero >= 1600 && $numero <= 1659 => 'saude',
             default => 'livre',
         };
+    }
+
+    private function unidadeEhFazenda(?Unidade $unidade): bool
+    {
+        return str_contains($this->descricaoNormalizada($unidade), 'fazenda');
     }
 
     private function unidadeEhEducacao(?Unidade $unidade): bool

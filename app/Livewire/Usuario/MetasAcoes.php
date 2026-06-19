@@ -35,12 +35,40 @@ class MetasAcoes extends Component
     public function mount(int $orcamentoId): void
     {
         $this->orcamentoId = $orcamentoId;
-        $unidade = auth()->user()->unidade;
-        $firstSub = $unidade?->subunidades()->orderBy('codigo')->first();
-        if ($firstSub) {
-            $this->subunidadeId = $firstSub->id;
-        }
+        $this->aplicarEscopoSubunidade();
         $this->newAcaoTipo = TipoAcao::Atividade->value;
+    }
+
+    public function updatedSubunidadeId(): void
+    {
+        $this->aplicarEscopoSubunidade();
+    }
+
+    /**
+     * Trava a subunidade no escopo do usuário (igual a PreencherLoa):
+     * fundo fica preso na própria subunidade; principal só em subunidade
+     * não-fundo (ou null = sede).
+     */
+    private function aplicarEscopoSubunidade(): void
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return;
+        }
+
+        if (! $user->ehPrincipal()) {
+            $this->subunidadeId = $user->subunidade_id;
+
+            return;
+        }
+
+        $editaveis = $user->subunidadesEditaveis();
+        if ($this->subunidadeId !== null && ! $editaveis->contains('id', $this->subunidadeId)) {
+            $this->subunidadeId = null;
+        }
+        if ($this->subunidadeId === null && $editaveis->isNotEmpty()) {
+            $this->subunidadeId = $editaveis->first()->id;
+        }
     }
 
     public function openCreateModal(): void
@@ -74,11 +102,19 @@ class MetasAcoes extends Component
             return;
         }
 
-        $this->validate([
-            'subunidadeId' => ['required', Rule::exists('subunidades', 'id')->where('unidade_id', auth()->user()->unidade_id)],
+        $this->aplicarEscopoSubunidade();
+
+        $rules = [
             'newAcaoNome' => 'required|string|max:255',
             'newAcaoTipo' => ['required', Rule::in(['0', '1', '2'])],
-        ]);
+        ];
+
+        // Só exige subunidade quando o usuário não preenche no nível da unidade (sede).
+        if (! auth()->user()->preencheNivelUnidade()) {
+            $rules['subunidadeId'] = ['required', Rule::exists('subunidades', 'id')->where('unidade_id', auth()->user()->unidade_id)];
+        }
+
+        $this->validate($rules);
 
         LoaAcao::create([
             'orcamento_id' => $this->orcamentoId,
@@ -166,6 +202,9 @@ class MetasAcoes extends Component
 
     private function queryAcoes()
     {
+        // Garante o escopo do usuário antes de qualquer leitura/escrita por id.
+        $this->aplicarEscopoSubunidade();
+
         return LoaAcao::where('orcamento_id', $this->orcamentoId)
             ->where('unidade_id', auth()->user()->unidade_id)
             ->where('subunidade_id', $this->subunidadeId);
@@ -173,11 +212,15 @@ class MetasAcoes extends Component
 
     public function render()
     {
-        $unidade = auth()->user()->unidade;
-        $subunidades = $unidade ? $unidade->subunidades()->orderBy('codigo')->get() : collect();
+        $user = auth()->user();
+        $unidade = $user->unidade;
+        $subunidades = $user->subunidadesEditaveis();
+        $semSubunidade = $user->preencheNivelUnidade();
+        $travadoSubunidade = ! $user->ehPrincipal();
+        $contextoPronto = $this->subunidadeId !== null || $semSubunidade;
 
         $acoes = collect();
-        if ($this->subunidadeId) {
+        if ($contextoPronto) {
             $acoes = LoaAcao::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidade?->id)
                 ->where('subunidade_id', $this->subunidadeId)
@@ -190,6 +233,8 @@ class MetasAcoes extends Component
             'orcamento' => Orcamento::find($this->orcamentoId),
             'unidade' => $unidade,
             'subunidades' => $subunidades,
+            'semSubunidade' => $semSubunidade,
+            'travadoSubunidade' => $travadoSubunidade,
             'acoes' => $acoes,
             'tiposAcao' => TipoAcao::cases(),
             'podeEditar' => $this->podeEditarLoa(),

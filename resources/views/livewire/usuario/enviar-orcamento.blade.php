@@ -68,103 +68,130 @@
         </div>
 
         <div class="bg-white shadow-sm sm:rounded-lg overflow-hidden mb-6">
-            <div class="px-6 py-4 border-b border-gray-100">
-                <h4 class="font-medium text-gray-900">Valores por classificação</h4>
-                <p class="text-xs text-gray-500 mt-1">Valores em reais (R$). Liberado e preenchido são comparados na mesma base (parametrização em centavos e LOA em reais inteiros).</p>
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                    <h4 class="font-medium text-gray-900">Valores por classificação e fonte</h4>
+                    <p class="text-xs text-gray-400 mt-0.5">Clique em uma classificação para expandir o detalhamento por fonte.</p>
+                </div>
             </div>
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 text-sm">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Classificação</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Liberado</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Preenchido</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Diferença</th>
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200">
+                            <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Classificação / Fonte</th>
+                            <th class="px-5 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide w-44">Liberado</th>
+                            <th class="px-5 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide w-44">Preenchido</th>
+                            <th class="px-5 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide w-44">Diferença</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200">
-                        @forelse ($rows as $row)
-                            <tr wire:key="row-{{ $row['classificacao'] }}">
-                                <td class="px-4 py-3 text-gray-900">{{ $classificacaoLabel($row['classificacao']) }}</td>
-                                <td class="px-4 py-3 text-right text-gray-800">
+
+                    @forelse ($rows as $row)
+                        <tbody x-data="{ open: false }" class="group">
+                            {{-- Linha da classificação (clicável) --}}
+                            <tr @click="open = !open"
+                                class="cursor-pointer border-b border-gray-100 transition-colors duration-150"
+                                :class="open ? 'bg-indigo-50 border-indigo-100' : 'hover:bg-gray-50'">
+                                <td class="px-5 py-4">
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="flex items-center justify-center w-5 h-5 rounded-full bg-white border border-gray-200 shrink-0 shadow-sm transition-colors duration-150"
+                                            :class="open ? 'border-indigo-300 bg-indigo-50' : ''">
+                                            <svg class="w-3 h-3 text-gray-400 transition-transform duration-200"
+                                                :class="open ? 'rotate-90 text-indigo-500' : ''"
+                                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </span>
+                                        <span class="font-semibold text-gray-900">{{ $classificacaoLabel($row['classificacao']) }}</span>
+                                        @if ($row['fontes']->count() > 0)
+                                            <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors duration-150"
+                                                :class="open ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-500'">
+                                                {{ $row['fontes']->count() }} {{ $row['fontes']->count() === 1 ? 'fonte' : 'fontes' }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 text-right font-medium text-gray-800 tabular-nums">
                                     R$ {{ number_format($row['liberado_centavos'] / 100, 2, ',', '.') }}
                                 </td>
-                                <td class="px-4 py-3 text-right text-gray-800">
+                                <td class="px-5 py-4 text-right font-medium text-gray-800 tabular-nums">
                                     R$ {{ number_format($row['preenchido_centavos'] / 100, 2, ',', '.') }}
                                 </td>
-                                <td class="px-4 py-3 text-right font-medium @if ($row['diferenca_centavos'] < 0) text-red-600 @elseif ($row['diferenca_centavos'] > 0) text-amber-700 @else text-gray-600 @endif">
+                                <td class="px-5 py-4 text-right font-semibold tabular-nums
+                                    @if ($row['diferenca_centavos'] < 0) text-red-600
+                                    @elseif ($row['diferenca_centavos'] > 0) text-emerald-600
+                                    @else text-gray-500 @endif">
                                     R$ {{ number_format($row['diferenca_centavos'] / 100, 2, ',', '.') }}
                                 </td>
                             </tr>
-                        @empty
+
+                            {{-- Sub-linhas por fonte --}}
+                            @foreach ($row['fontes'] as $fonte)
+                                <tr x-show="open" x-cloak
+                                    x-transition:enter="transition ease-out duration-150"
+                                    x-transition:enter-start="opacity-0"
+                                    x-transition:enter-end="opacity-100"
+                                    x-transition:leave="transition ease-in duration-100"
+                                    x-transition:leave-start="opacity-100"
+                                    x-transition:leave-end="opacity-0"
+                                    class="border-b border-indigo-50 bg-indigo-50/30 last:border-b-0">
+                                    <td class="px-5 py-2.5 pl-14">
+                                        <div class="flex items-center gap-2.5">
+                                            <div class="w-0.5 h-5 rounded-full bg-indigo-200 shrink-0"></div>
+                                            <span class="inline-flex items-center rounded px-1.5 py-0.5 font-mono text-xs font-semibold bg-white border border-gray-200 text-indigo-700 shrink-0">
+                                                {{ $fonte['codigo'] }}
+                                            </span>
+                                            <span class="text-gray-600 text-sm truncate">{{ \Illuminate\Support\Str::limit($fonte['descricao'], 60) }}</span>
+                                            @if ($fonte['liberado_centavos'] === 0 && $fonte['preenchido_centavos'] > 0)
+                                                <span class="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-50 text-red-600 border border-red-200">
+                                                    sem saldo
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td class="px-5 py-2.5 text-right text-sm text-gray-500 tabular-nums">
+                                        R$ {{ number_format($fonte['liberado_centavos'] / 100, 2, ',', '.') }}
+                                    </td>
+                                    <td class="px-5 py-2.5 text-right text-sm text-gray-500 tabular-nums">
+                                        R$ {{ number_format($fonte['preenchido_centavos'] / 100, 2, ',', '.') }}
+                                    </td>
+                                    <td class="px-5 py-2.5 text-right text-sm font-medium tabular-nums
+                                        @if ($fonte['diferenca_centavos'] < 0) text-red-500
+                                        @elseif ($fonte['diferenca_centavos'] > 0) text-emerald-500
+                                        @else text-gray-400 @endif">
+                                        R$ {{ number_format($fonte['diferenca_centavos'] / 100, 2, ',', '.') }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    @empty
+                        <tbody>
                             <tr>
-                                <td colspan="4" class="px-4 py-8 text-center text-gray-500">
+                                <td colspan="4" class="px-5 py-10 text-center text-gray-400">
                                     Não há dados de parametrização ou preenchimento para exibir.
                                 </td>
                             </tr>
-                        @endforelse
-                    </tbody>
+                        </tbody>
+                    @endforelse
+
                     @if ($rows->isNotEmpty())
-                        <tfoot class="bg-gray-50 font-semibold">
-                            <tr>
-                                <td class="px-4 py-3 text-gray-900">Total</td>
-                                <td class="px-4 py-3 text-right">R$ {{ number_format($totalLiberadoCentavos / 100, 2, ',', '.') }}</td>
-                                <td class="px-4 py-3 text-right">R$ {{ number_format($totalPreenchidoCentavos / 100, 2, ',', '.') }}</td>
-                                <td class="px-4 py-3 text-right @if ($totalLiberadoCentavos - $totalPreenchidoCentavos < 0) text-red-600 @else text-gray-800 @endif">
+                        <tfoot>
+                            <tr class="border-t-2 border-gray-200 bg-gray-50">
+                                <td class="px-5 py-4 pl-14 font-bold text-gray-900">Total geral</td>
+                                <td class="px-5 py-4 text-right font-bold text-gray-900 tabular-nums">
+                                    R$ {{ number_format($totalLiberadoCentavos / 100, 2, ',', '.') }}
+                                </td>
+                                <td class="px-5 py-4 text-right font-bold text-gray-900 tabular-nums">
+                                    R$ {{ number_format($totalPreenchidoCentavos / 100, 2, ',', '.') }}
+                                </td>
+                                <td class="px-5 py-4 text-right font-bold tabular-nums
+                                    @if ($totalLiberadoCentavos - $totalPreenchidoCentavos < 0) text-red-600
+                                    @elseif ($totalLiberadoCentavos - $totalPreenchidoCentavos > 0) text-emerald-600
+                                    @else text-gray-900 @endif">
                                     R$ {{ number_format(($totalLiberadoCentavos - $totalPreenchidoCentavos) / 100, 2, ',', '.') }}
                                 </td>
                             </tr>
                         </tfoot>
                     @endif
-                </table>
-            </div>
-        </div>
-
-        <div class="bg-white shadow-sm sm:rounded-lg overflow-hidden mb-6">
-            <div class="px-6 py-4 border-b border-gray-100">
-                <h4 class="font-medium text-gray-900">Valores por fonte</h4>
-                <p class="text-xs text-gray-500 mt-1">Fontes de recurso utilizadas no preenchimento, comparadas com o saldo liberado na parametrização.</p>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-gray-200 text-sm">
-                    <thead class="bg-gray-50">
-                        <tr>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Fonte</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Liberado</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Preenchido</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Diferença</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-200">
-                        @forelse ($fonteRows as $row)
-                            <tr wire:key="fonte-row-{{ $row['fonte_id'] }}">
-                                <td class="px-4 py-3 text-gray-900">
-                                    <span class="font-medium">{{ $row['codigo'] }}</span>
-                                    <span class="text-gray-500">— {{ $row['descricao'] }}</span>
-                                    @if ($row['liberado_centavos'] === 0 && $row['preenchido_centavos'] > 0)
-                                        <span class="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-50 text-red-700 border border-red-200">
-                                            sem saldo liberado
-                                        </span>
-                                    @endif
-                                </td>
-                                <td class="px-4 py-3 text-right text-gray-800">
-                                    R$ {{ number_format($row['liberado_centavos'] / 100, 2, ',', '.') }}
-                                </td>
-                                <td class="px-4 py-3 text-right text-gray-800">
-                                    R$ {{ number_format($row['preenchido_centavos'] / 100, 2, ',', '.') }}
-                                </td>
-                                <td class="px-4 py-3 text-right font-medium @if ($row['diferenca_centavos'] < 0) text-red-600 @elseif ($row['diferenca_centavos'] > 0) text-amber-700 @else text-gray-600 @endif">
-                                    R$ {{ number_format($row['diferenca_centavos'] / 100, 2, ',', '.') }}
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="px-4 py-8 text-center text-gray-500">
-                                    Nenhuma fonte utilizada até o momento.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
                 </table>
             </div>
         </div>

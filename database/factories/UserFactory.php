@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Subunidade;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -40,6 +41,33 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Usuário principal de uma secretaria (login por e-mail).
+     */
+    public function principal(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_principal' => true,
+            'username' => null,
+            'subunidade_id' => null,
+        ]);
+    }
+
+    /**
+     * Usuário de fundo (login por username, sem e-mail), preso a uma subunidade.
+     */
+    public function fundo(Subunidade $subunidade): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_principal' => false,
+            'email' => null,
+            'email_verified_at' => null,
+            'username' => 'fundo.'.$subunidade->unidade_id.'.'.$subunidade->id,
+            'unidade_id' => $subunidade->unidade_id,
+            'subunidade_id' => $subunidade->id,
         ]);
     }
 }

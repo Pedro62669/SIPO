@@ -25,6 +25,13 @@
                     class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition">
                     Fontes
                 </button>
+                <button type="button" @click="tab = 'receitas'"
+                    :class="tab === 'receitas'
+                        ? 'border-blue-500 text-blue-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'"
+                    class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition">
+                    Receitas
+                </button>
                 <button type="button" @click="tab = 'valores'"
                     :class="tab === 'valores'
                         ? 'border-blue-500 text-blue-600'
@@ -140,13 +147,14 @@
                             @error('restricaoUnidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Subunidade (opcional)</label>
+                            <label class="block text-sm font-medium text-gray-700">Subunidade</label>
                             <select wire:model="restricaoSubunidadeId"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
                                 @disabled(! $restricaoUnidadeId)>
-                                <option value="">Todas / nenhuma</option>
+                                <option value="">Todas as subunidades</option>
+                                <option value="" disabled class="text-gray-400">— ou selecione uma específica —</option>
                                 @foreach ($subunidadesRestricao as $s)
-                                    <option value="{{ $s->id }}">{{ $s->codigo }} — {{ $s->descricao }}</option>
+                                    <option value="{{ $s->id }}">{{ $s->rotulo }}</option>
                                 @endforeach
                             </select>
                             @error('restricaoSubunidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
@@ -176,7 +184,7 @@
                                         <td class="px-4 py-2">{{ $r->unidade?->codigo }} — {{ $r->unidade?->descricao }}</td>
                                         <td class="px-4 py-2">
                                             @if ($r->subunidade)
-                                                {{ $r->subunidade->codigo }} — {{ $r->subunidade->descricao }}
+                                                {{ $r->subunidade->rotulo }}
                                             @else
                                                 <span class="text-gray-400">—</span>
                                             @endif
@@ -198,6 +206,11 @@
                         </table>
                     </div>
                 </section>
+            </div>
+
+            {{-- Tab Receitas --}}
+            <div x-show="tab === 'receitas'" x-transition.opacity>
+                <livewire:admin.receitas-orcamento :orcamento-id="$orcamento->id" :embedded="true" wire:key="receitas-{{ $orcamento->id }}" />
             </div>
 
             {{-- Tab Valores --}}
@@ -293,15 +306,28 @@
                             @error('paramUnidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Subunidade (opcional)</label>
+                            @php $unidadeTemSub = $subunidadesParam->isNotEmpty(); @endphp
+                            <label class="block text-sm font-medium text-gray-700">
+                                Subunidade
+                                @if ($unidadeTemSub)
+                                    <span class="text-red-500">*</span>
+                                @endif
+                            </label>
                             <select wire:model.live="paramSubunidadeId"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
                                 @disabled(! $paramUnidadeId)>
-                                <option value="">Nenhuma</option>
+                                @if ($unidadeTemSub)
+                                    <option value="">Selecione a subunidade…</option>
+                                @else
+                                    <option value="">Nenhuma</option>
+                                @endif
                                 @foreach ($subunidadesParam as $s)
-                                    <option value="{{ $s->id }}">{{ $s->codigo }} — {{ $s->descricao }}</option>
+                                    <option value="{{ $s->id }}">{{ $s->rotulo }}</option>
                                 @endforeach
                             </select>
+                            @if ($unidadeTemSub)
+                                <p class="mt-1 text-xs text-gray-500">Esta secretaria tem subunidades — selecione uma para o valor não ficar órfão.</p>
+                            @endif
                             @error('paramSubunidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
                         <div class="md:col-span-2 lg:col-span-3">
@@ -428,7 +454,7 @@
                                         <td class="px-4 py-2">{{ $p->unidade?->codigo }} — {{ $p->unidade?->descricao }}</td>
                                         <td class="px-4 py-2">
                                             @if ($p->subunidade)
-                                                {{ $p->subunidade->codigo }} — {{ $p->subunidade->descricao }}
+                                                {{ $p->subunidade->rotulo }}
                                             @else
                                                 <span class="text-gray-400">—</span>
                                             @endif

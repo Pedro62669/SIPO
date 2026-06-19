@@ -74,7 +74,29 @@
                     </div>
                 </div>
 
-                <!-- Card: LOAs Anteriores -->
+                <!-- Card: LOAs Recentes -->
+                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                    <div class="p-6">
+                        <div class="flex items-center">
+                            <div class="flex-shrink-0 bg-green-500 rounded-md p-3">
+                                <svg class="h-6 w-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                            </div>
+                            <div class="ml-5">
+                                <h3 class="text-lg font-medium text-gray-900">LOAs Recentes</h3>
+                                <p class="text-sm text-gray-500">LOAs criadas no sistema</p>
+                            </div>
+                        </div>
+                        <div class="mt-4">
+                            <a href="{{ route('admin.loas-recentes') }}" class="text-green-600 hover:text-green-800 text-sm font-medium">
+                                Consultar &rarr;
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card: LOAs Antigos -->
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6">
                         <div class="flex items-center">
@@ -84,7 +106,7 @@
                                 </svg>
                             </div>
                             <div class="ml-5">
-                                <h3 class="text-lg font-medium text-gray-900">LOAs Anteriores</h3>
+                                <h3 class="text-lg font-medium text-gray-900">LOAs Antigos</h3>
                                 <p class="text-sm text-gray-500">Histórico e consulta</p>
                             </div>
                         </div>

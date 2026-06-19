@@ -29,6 +29,10 @@ class CortesOrcamento extends Component
 
     public ?int $filtroFonteId = null;
 
+    public ?int $filtroNaturezaId = null;
+
+    public ?string $filtroClassificacao = null;
+
     public bool $showCorteModal = false;
 
     public ?int $cortePreenchimentoId = null;
@@ -56,8 +60,28 @@ class CortesOrcamento extends Component
         $this->resetPage();
     }
 
+    public function updatedFiltroNaturezaId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFiltroClassificacao(): void
+    {
+        $this->resetPage();
+    }
+
     private function classificacaoForLine(LoaPreenchimento $line): string
     {
+        // A classificação de uma linha é definida pela natureza escolhida
+        // (o preenchimento valida que a natureza pertence à classificação).
+        // A parametrização entra só como fallback quando a natureza não tem
+        // vínculo direto — caso contrário, fontes com mais de uma classificação
+        // (ex.: Pessoal e Custeio na mesma fonte) agrupariam tudo na primeira.
+        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
+        if ($slug !== null) {
+            return $slug;
+        }
+
         $param = ParametrizacaoSecretaria::query()
             ->where('orcamento_id', $line->orcamento_id)
             ->where('unidade_id', $line->unidade_id)
@@ -71,11 +95,6 @@ class CortesOrcamento extends Component
 
         if ($param) {
             return $param->classificacao->value;
-        }
-
-        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
-        if ($slug !== null) {
-            return $slug;
         }
 
         $raw = $line->natureza?->classificacao;
@@ -296,10 +315,18 @@ class CortesOrcamento extends Component
      */
     private function linhasPaginadas(): LengthAwarePaginator
     {
+        $naturezaIdsClassificacao = $this->filtroClassificacao
+            ? app(NaturezaClassificacaoService::class)
+                ->naturezasPorClassificacao($this->filtroClassificacao)
+                ->pluck('id')
+            : null;
+
         return LoaPreenchimento::query()
             ->where('orcamento_id', $this->orcamentoId)
             ->when($this->filtroUnidadeId, fn ($q) => $q->where('unidade_id', $this->filtroUnidadeId))
             ->when($this->filtroFonteId, fn ($q) => $q->where('fonte_id', $this->filtroFonteId))
+            ->when($this->filtroNaturezaId, fn ($q) => $q->where('natureza_id', $this->filtroNaturezaId))
+            ->when($naturezaIdsClassificacao, fn ($q) => $q->whereIn('natureza_id', $naturezaIdsClassificacao))
             ->with(['unidade', 'subunidade', 'loaAcao', 'fonte', 'natureza', 'corte.admin'])
             ->orderBy('unidade_id')
             ->orderBy('subunidade_id')
@@ -325,6 +352,15 @@ class CortesOrcamento extends Component
                 ->select('fonte_id'))
             ->orderBy('codigo')
             ->get();
+
+        $naturezasFiltro = \App\Models\Natureza::query()
+            ->whereIn('id', LoaPreenchimento::query()
+                ->where('orcamento_id', $this->orcamentoId)
+                ->select('natureza_id'))
+            ->orderBy('codigo')
+            ->get();
+
+        $classificacoesFiltro = ParametrizacaoClassificacao::cases();
 
         $fonteSelecionada = $this->filtroFonteId
             ? $fontesFiltro->firstWhere('id', $this->filtroFonteId)
@@ -352,6 +388,8 @@ class CortesOrcamento extends Component
             'totais' => $totais,
             'unidadesFiltro' => $unidadesFiltro,
             'fontesFiltro' => $fontesFiltro,
+            'naturezasFiltro' => $naturezasFiltro,
+            'classificacoesFiltro' => $classificacoesFiltro,
             'fonteSelecionada' => $fonteSelecionada,
             'totaisFonte' => $totaisFonte,
             'cortesRegistrados' => $cortesRegistrados,

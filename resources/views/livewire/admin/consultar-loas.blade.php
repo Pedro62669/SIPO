@@ -47,6 +47,23 @@
                     {{ ! $orcamento_id ? 'disabled' : '' }}>
             </div>
         </div>
+        @if ($orcamento_id)
+            <div class="mt-4 flex justify-end">
+                <a href="{{ route('admin.loa-historica.imprimir', array_filter([
+                    'orcamento_id' => $orcamento_id,
+                    'unidade_id' => $unidade_id,
+                    'busca' => $busca !== '' ? $busca : null,
+                ])) }}"
+                    target="_blank"
+                    rel="noopener"
+                    class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-gray-800 rounded-md hover:bg-gray-900">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                    </svg>
+                    Imprimir LOA (todas as linhas)
+                </a>
+            </div>
+        @endif
     </div>
 
     @if (! $orcamento_id)
@@ -131,7 +148,7 @@
                         @forelse ($parametrizacoes as $p)
                             <tr>
                                 <td class="px-4 py-2">{{ $p->unidade?->codigo }} — {{ $p->unidade?->descricao }}</td>
-                                <td class="px-4 py-2">{{ $p->subunidade ? $p->subunidade->codigo.' — '.$p->subunidade->descricao : '—' }}</td>
+                                <td class="px-4 py-2">{{ $p->subunidade?->rotulo ?? '—' }}</td>
                                 <td class="px-4 py-2">{{ $p->fonte?->codigo }} — {{ $p->fonte?->descricao }}</td>
                                 <td class="px-4 py-2">{{ $p->classificacao->label() }}</td>
                                 <td class="px-4 py-2 text-right">{{ $p->percentual_anterior !== null ? number_format((float) $p->percentual_anterior, 2, ',', '.') : '—' }}</td>
@@ -182,10 +199,7 @@
                                 <span class="font-mono text-gray-400">{{ $d->unidade?->codigo }}</span>
                                 {{ $d->unidade?->descricao }}
                             </td>
-                            <td class="px-3 py-1.5 text-gray-600">
-                                <span class="font-mono text-gray-400">{{ $d->subunidade?->codigo }}</span>
-                                {{ $d->subunidade?->descricao }}
-                            </td>
+                            <td class="px-3 py-1.5 text-gray-600">{{ $d->subunidade?->rotulo }}</td>
                             <td class="px-3 py-1.5 text-gray-600">{{ $d->programa?->descricao }}</td>
                             <td class="px-3 py-1.5 text-gray-600">
                                 <span class="font-mono text-gray-400">{{ $d->acao?->codigo }}</span>

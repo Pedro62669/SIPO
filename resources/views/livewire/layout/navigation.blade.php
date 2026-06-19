@@ -37,25 +37,34 @@ new class extends Component
                         <x-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.dashboard')" wire:navigate>
                             Painel
                         </x-nav-link>
-                        <x-nav-link :href="route('admin.usuarios')" :active="request()->routeIs('admin.usuarios')" wire:navigate>
-                            Usuários
-                        </x-nav-link>
-                        <x-nav-link :href="route('admin.orcamento.novo')" :active="request()->routeIs('admin.orcamento.novo')" wire:navigate>
+                        <x-nav-link :href="route('admin.orcamento.novo')" :active="request()->routeIs('admin.orcamento.*')" wire:navigate>
                             Orçamentos
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.loas-recentes')" :active="request()->routeIs('admin.loas-recentes*')" wire:navigate>
+                            LOAs Recentes
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.loa-historica.consultar')" :active="request()->routeIs('admin.loa-historica.*')" wire:navigate>
+                            LOAs Antigos
                         </x-nav-link>
                         <x-nav-link :href="route('admin.relatorios')" :active="request()->routeIs('admin.relatorios')" wire:navigate>
                             Relatórios
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.usuarios')" :active="request()->routeIs('admin.usuarios')" wire:navigate>
+                            Usuários
                         </x-nav-link>
                     @endrole
                     @role('usuario')
                         <x-nav-link :href="route('usuario.dashboard')" :active="request()->routeIs('usuario.dashboard')" wire:navigate>
                             Painel
                         </x-nav-link>
+                        <x-nav-link :href="route('usuario.loas-recentes')" :active="request()->routeIs('usuario.loas-recentes*', 'usuario.loa.*')" wire:navigate>
+                            LOAs Recentes
+                        </x-nav-link>
+                        <x-nav-link :href="route('usuario.loa-historica')" :active="request()->routeIs('usuario.loa-historica*')" wire:navigate>
+                            LOAs Antigos
+                        </x-nav-link>
                         <x-nav-link :href="route('usuario.relatorios')" :active="request()->routeIs('usuario.relatorios')" wire:navigate>
                             Relatórios
-                        </x-nav-link>
-                        <x-nav-link :href="route('usuario.loa-historica')" :active="request()->routeIs('usuario.loa-historica')" wire:navigate>
-                            LOAs Anteriores
                         </x-nav-link>
                     @endrole
                 </div>
@@ -110,25 +119,34 @@ new class extends Component
                 <x-responsive-nav-link :href="route('admin.dashboard')" :active="request()->routeIs('admin.dashboard')" wire:navigate>
                     Painel
                 </x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('admin.usuarios')" :active="request()->routeIs('admin.usuarios')" wire:navigate>
-                    Usuários
-                </x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('admin.orcamento.novo')" :active="request()->routeIs('admin.orcamento.novo')" wire:navigate>
+                <x-responsive-nav-link :href="route('admin.orcamento.novo')" :active="request()->routeIs('admin.orcamento.*')" wire:navigate>
                     Orçamentos
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.loas-recentes')" :active="request()->routeIs('admin.loas-recentes*')" wire:navigate>
+                    LOAs Recentes
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.loa-historica.consultar')" :active="request()->routeIs('admin.loa-historica.*')" wire:navigate>
+                    LOAs Antigos
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('admin.relatorios')" :active="request()->routeIs('admin.relatorios')" wire:navigate>
                     Relatórios
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.usuarios')" :active="request()->routeIs('admin.usuarios')" wire:navigate>
+                    Usuários
                 </x-responsive-nav-link>
             @endrole
             @role('usuario')
                 <x-responsive-nav-link :href="route('usuario.dashboard')" :active="request()->routeIs('usuario.dashboard')" wire:navigate>
                     Painel
                 </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('usuario.loas-recentes')" :active="request()->routeIs('usuario.loas-recentes*', 'usuario.loa.*')" wire:navigate>
+                    LOAs Recentes
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('usuario.loa-historica')" :active="request()->routeIs('usuario.loa-historica*')" wire:navigate>
+                    LOAs Antigos
+                </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('usuario.relatorios')" :active="request()->routeIs('usuario.relatorios')" wire:navigate>
                     Relatórios
-                </x-responsive-nav-link>
-                <x-responsive-nav-link :href="route('usuario.loa-historica')" :active="request()->routeIs('usuario.loa-historica')" wire:navigate>
-                    LOAs Anteriores
                 </x-responsive-nav-link>
             @endrole
         </div>
