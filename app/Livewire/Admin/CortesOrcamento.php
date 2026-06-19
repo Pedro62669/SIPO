@@ -2,12 +2,16 @@
 
 namespace App\Livewire\Admin;
 
+use App\Enums\LoaAcaoStatus;
 use App\Enums\ParametrizacaoClassificacao;
 use App\Models\Corte;
 use App\Models\FonteRecurso;
+use App\Models\LoaAcao;
 use App\Models\LoaPreenchimento;
+use App\Models\Natureza;
 use App\Models\Orcamento;
 use App\Models\ParametrizacaoSecretaria;
+use App\Models\Subunidade;
 use App\Models\Unidade;
 use App\Services\NaturezaClassificacaoService;
 use App\Services\ReceitaDisponivelService;
@@ -44,6 +48,28 @@ class CortesOrcamento extends Component
     public string $corteJustificativa = '';
 
     public string $corteTipo = Corte::TIPO_CORTE;
+
+    // Modal "Adicionar linha de LOA" (admin inclui uma linha que o usuário
+    // deixou de fora / excluiu).
+    public bool $showAddLineModal = false;
+
+    public ?int $novaLinhaUnidadeId = null;
+
+    public ?int $novaLinhaSubunidadeId = null;
+
+    public ?int $novaLinhaAcaoId = null;
+
+    public string $novaLinhaClassificacao = '';
+
+    public ?int $novaLinhaNaturezaId = null;
+
+    public ?int $novaLinhaFonteId = null;
+
+    public int $novaLinhaValor = 0;
+
+    public string $novaLinhaDetalhamento = '';
+
+    public string $novaLinhaJustificativa = '';
 
     public function mount(int $orcamentoId): void
     {
@@ -193,6 +219,123 @@ class CortesOrcamento extends Component
             ? 'Aditivo aplicado e linha do LOA atualizada.'
             : 'Corte aplicado e linha do LOA atualizada.');
         $this->closeCorteModal();
+        $this->resetPage();
+    }
+
+    public function openAddLineModal(): void
+    {
+        $this->resetNovaLinha();
+        // Pré-seleciona a unidade do filtro atual, se houver.
+        $this->novaLinhaUnidadeId = $this->filtroUnidadeId;
+        $this->showAddLineModal = true;
+    }
+
+    public function closeAddLineModal(): void
+    {
+        $this->showAddLineModal = false;
+        $this->resetNovaLinha();
+    }
+
+    private function resetNovaLinha(): void
+    {
+        $this->novaLinhaUnidadeId = null;
+        $this->novaLinhaSubunidadeId = null;
+        $this->novaLinhaAcaoId = null;
+        $this->novaLinhaClassificacao = '';
+        $this->novaLinhaNaturezaId = null;
+        $this->novaLinhaFonteId = null;
+        $this->novaLinhaValor = 0;
+        $this->novaLinhaDetalhamento = '';
+        $this->novaLinhaJustificativa = '';
+        $this->resetValidation();
+    }
+
+    public function updatedNovaLinhaUnidadeId(): void
+    {
+        $this->novaLinhaSubunidadeId = null;
+        $this->novaLinhaAcaoId = null;
+    }
+
+    public function updatedNovaLinhaSubunidadeId(): void
+    {
+        $this->novaLinhaAcaoId = null;
+    }
+
+    public function updatedNovaLinhaClassificacao(): void
+    {
+        $this->novaLinhaNaturezaId = null;
+    }
+
+    public function salvarNovaLinha(): void
+    {
+        $classificacoesPermitidas = collect(ParametrizacaoClassificacao::cases())
+            ->reject(fn (ParametrizacaoClassificacao $c) => $c === ParametrizacaoClassificacao::Geral)
+            ->map(fn (ParametrizacaoClassificacao $c) => $c->value)
+            ->all();
+
+        $this->validate([
+            'novaLinhaUnidadeId' => ['required', Rule::exists('unidades', 'id')],
+            'novaLinhaSubunidadeId' => ['nullable', Rule::exists('subunidades', 'id')->where('unidade_id', $this->novaLinhaUnidadeId)],
+            'novaLinhaAcaoId' => ['required', Rule::exists('loa_acoes', 'id')->where('orcamento_id', $this->orcamentoId)->where('unidade_id', $this->novaLinhaUnidadeId)],
+            'novaLinhaClassificacao' => ['required', Rule::in($classificacoesPermitidas)],
+            'novaLinhaNaturezaId' => ['required', Rule::exists('naturezas', 'id')],
+            'novaLinhaFonteId' => ['required', Rule::exists('fontes_recurso', 'id')],
+            'novaLinhaValor' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'novaLinhaDetalhamento' => ['nullable', 'string', 'max:255'],
+            'novaLinhaJustificativa' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        // A natureza precisa pertencer à classificação informada.
+        $natureza = Natureza::find($this->novaLinhaNaturezaId);
+        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($natureza);
+        if ($slug !== $this->novaLinhaClassificacao) {
+            $this->addError('novaLinhaNaturezaId', 'A natureza selecionada não pertence à classificação informada.');
+
+            return;
+        }
+
+        // A ação precisa pertencer à unidade/subunidade escolhida.
+        $acao = LoaAcao::query()
+            ->where('id', $this->novaLinhaAcaoId)
+            ->where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $this->novaLinhaUnidadeId)
+            ->where('subunidade_id', $this->novaLinhaSubunidadeId)
+            ->first();
+        if (! $acao) {
+            $this->addError('novaLinhaAcaoId', 'Ação inválida para a unidade/subunidade selecionada.');
+
+            return;
+        }
+
+        // Evita duplicar a mesma natureza + fonte na mesma ação.
+        $existe = LoaPreenchimento::query()
+            ->where('orcamento_id', $this->orcamentoId)
+            ->where('loa_acao_id', $this->novaLinhaAcaoId)
+            ->where('natureza_id', $this->novaLinhaNaturezaId)
+            ->where('fonte_id', $this->novaLinhaFonteId)
+            ->exists();
+        if ($existe) {
+            $this->addError('novaLinhaNaturezaId', 'Já existe uma linha com esta natureza + fonte nesta ação.');
+
+            return;
+        }
+
+        LoaPreenchimento::create([
+            'orcamento_id' => $this->orcamentoId,
+            'unidade_id' => $this->novaLinhaUnidadeId,
+            'subunidade_id' => $this->novaLinhaSubunidadeId,
+            'loa_acao_id' => $this->novaLinhaAcaoId,
+            'natureza_id' => $this->novaLinhaNaturezaId,
+            'fonte_id' => $this->novaLinhaFonteId,
+            'detalhamento' => $this->novaLinhaDetalhamento ?: null,
+            'valor' => $this->novaLinhaValor,
+            'observacao' => $this->novaLinhaJustificativa !== ''
+                ? $this->novaLinhaJustificativa
+                : 'Linha adicionada pelo administrador na revisão de cortes.',
+        ]);
+
+        session()->flash('status', 'Linha de LOA adicionada com sucesso.');
+        $this->closeAddLineModal();
         $this->resetPage();
     }
 
@@ -380,9 +523,36 @@ class CortesOrcamento extends Component
                 ->get()
             : collect();
 
+        // Dados do modal "Adicionar linha de LOA" (carregados só com o modal aberto).
+        $novaLinhaSubunidades = $this->showAddLineModal && $this->novaLinhaUnidadeId
+            ? Subunidade::where('unidade_id', $this->novaLinhaUnidadeId)->orderBy('codigo')->get()
+            : collect();
+        $novaLinhaAcoes = $this->showAddLineModal && $this->novaLinhaUnidadeId
+            ? LoaAcao::where('orcamento_id', $this->orcamentoId)
+                ->where('unidade_id', $this->novaLinhaUnidadeId)
+                ->where('subunidade_id', $this->novaLinhaSubunidadeId)
+                ->whereNot('status', LoaAcaoStatus::Excluida)
+                ->with('acaoOriginal.programa')
+                ->orderBy('nome')
+                ->get()
+            : collect();
+        $novaLinhaNaturezas = $this->showAddLineModal && $this->novaLinhaClassificacao !== ''
+            ? app(NaturezaClassificacaoService::class)->naturezasPorClassificacao($this->novaLinhaClassificacao)
+            : collect();
+        $novaLinhaFontes = $this->showAddLineModal
+            ? FonteRecurso::orderBy('codigo')->get()
+            : collect();
+        $classificacoesNovaLinha = collect(ParametrizacaoClassificacao::cases())
+            ->reject(fn (ParametrizacaoClassificacao $c) => $c === ParametrizacaoClassificacao::Geral);
+
         return view('livewire.admin.cortes-orcamento', [
             'orcamento' => $orcamento,
             'linhas' => $linhas,
+            'novaLinhaSubunidades' => $novaLinhaSubunidades,
+            'novaLinhaAcoes' => $novaLinhaAcoes,
+            'novaLinhaNaturezas' => $novaLinhaNaturezas,
+            'novaLinhaFontes' => $novaLinhaFontes,
+            'classificacoesNovaLinha' => $classificacoesNovaLinha,
             'classificacaoRows' => $classificacaoRows,
             'unidadeRows' => $unidadeRows,
             'totais' => $totais,

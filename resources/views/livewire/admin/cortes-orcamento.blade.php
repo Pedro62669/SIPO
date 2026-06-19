@@ -207,9 +207,18 @@
         </div>
 
         <div class="bg-white shadow-sm sm:rounded-lg overflow-hidden mb-8">
-            <div class="px-6 py-4 border-b border-gray-100">
-                <h4 class="font-medium text-gray-900">Linhas do LOA</h4>
-                <p class="text-xs text-gray-500 mt-1">Valores em reais inteiros (como no preenchimento). Aplique corte para reduzir o valor da linha.</p>
+            <div class="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <h4 class="font-medium text-gray-900">Linhas do LOA</h4>
+                    <p class="text-xs text-gray-500 mt-1">Valores em reais inteiros (como no preenchimento). Aplique corte para reduzir o valor da linha.</p>
+                </div>
+                <button type="button" wire:click="openAddLineModal"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 bg-brand-primary border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-brand-primary-dark whitespace-nowrap">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                    Adicionar linha de LOA
+                </button>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
@@ -421,6 +430,121 @@
                                 class="px-4 py-2 text-sm font-medium text-white rounded-md
                                     {{ $isAditivo ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700' }}">
                                 {{ $isAditivo ? 'Confirmar aditivo' : 'Confirmar corte' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showAddLineModal)
+        <div class="fixed inset-0 z-50 overflow-y-auto" aria-modal="true">
+            <div class="fixed inset-0 bg-gray-500/75" wire:click="closeAddLineModal"></div>
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-lg w-full p-6" @click.stop>
+                    <h4 class="text-lg font-semibold text-gray-900 mb-1">Adicionar linha de LOA</h4>
+                    <p class="text-xs text-gray-500 mb-4">Inclui uma linha que a secretaria deixou de fora. O valor não é validado contra o saldo liberado — use com critério.</p>
+                    <form wire:submit="salvarNovaLinha" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Secretaria</label>
+                                <select wire:model.live="novaLinhaUnidadeId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                    <option value="">Selecione...</option>
+                                    @foreach ($unidadesFiltro as $u)
+                                        <option value="{{ $u->id }}">{{ $u->codigo }} — {{ $u->descricao }}</option>
+                                    @endforeach
+                                </select>
+                                @error('novaLinhaUnidadeId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Subunidade / Fundo</label>
+                                <select wire:model.live="novaLinhaSubunidadeId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm" @disabled(!$novaLinhaUnidadeId)>
+                                    <option value="">— Nível da secretaria (sem subunidade)</option>
+                                    @foreach ($novaLinhaSubunidades as $sub)
+                                        <option value="{{ $sub->id }}">{{ $sub->rotulo }}</option>
+                                    @endforeach
+                                </select>
+                                @error('novaLinhaSubunidadeId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Ação</label>
+                            <select wire:model="novaLinhaAcaoId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm" @disabled(!$novaLinhaUnidadeId)>
+                                <option value="">Selecione...</option>
+                                @foreach ($novaLinhaAcoes as $a)
+                                    <option value="{{ $a->id }}">{{ $a->acaoOriginal?->codigo ? $a->acaoOriginal->codigo.' — ' : '' }}{{ $a->nome }}</option>
+                                @endforeach
+                            </select>
+                            @if ($novaLinhaUnidadeId && $novaLinhaAcoes->isEmpty())
+                                <p class="mt-1 text-xs text-amber-600">Nenhuma ação ativa para esta unidade/subunidade.</p>
+                            @endif
+                            @error('novaLinhaAcaoId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Classificação</label>
+                                <select wire:model.live="novaLinhaClassificacao" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                    <option value="">Selecione...</option>
+                                    @foreach ($classificacoesNovaLinha as $cls)
+                                        <option value="{{ $cls->value }}">{{ $cls->label() }}</option>
+                                    @endforeach
+                                </select>
+                                @error('novaLinhaClassificacao') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Natureza</label>
+                                <select wire:model="novaLinhaNaturezaId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm" @disabled($novaLinhaClassificacao === '')>
+                                    <option value="">Selecione...</option>
+                                    @foreach ($novaLinhaNaturezas as $n)
+                                        <option value="{{ $n->id }}">{{ $n->codigo }}{{ $n->descricao ? ' — '.\Illuminate\Support\Str::limit($n->descricao, 35) : '' }}</option>
+                                    @endforeach
+                                </select>
+                                @error('novaLinhaNaturezaId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Fonte</label>
+                                <select wire:model="novaLinhaFonteId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                    <option value="">Selecione...</option>
+                                    @foreach ($novaLinhaFontes as $f)
+                                        <option value="{{ $f->id }}">{{ $f->codigo }} — {{ \Illuminate\Support\Str::limit($f->descricao ?? '', 40) }}</option>
+                                    @endforeach
+                                </select>
+                                @error('novaLinhaFonteId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Valor (R$ inteiros)</label>
+                                <input type="number" min="1" step="1" wire:model="novaLinhaValor" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                @error('novaLinhaValor') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Detalhamento (opcional)</label>
+                            <input type="text" wire:model="novaLinhaDetalhamento" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                            @error('novaLinhaDetalhamento') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Justificativa (opcional)</label>
+                            <textarea wire:model="novaLinhaJustificativa" rows="2" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm"
+                                placeholder="Ex.: linha excluída pela secretaria, necessária para..."></textarea>
+                            @error('novaLinhaJustificativa') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" wire:click="closeAddLineModal"
+                                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">
+                                Cancelar
+                            </button>
+                            <button type="submit"
+                                class="px-4 py-2 text-sm font-medium text-white bg-brand-primary rounded-md hover:bg-brand-primary-dark">
+                                Adicionar linha
                             </button>
                         </div>
                     </form>
