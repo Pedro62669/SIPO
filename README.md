@@ -1,15 +1,55 @@
-# Arquitetura Inicial - SIPO
+# SIPO - Sistema Integrado de Planejamento Orcamentario (PPA e LOA)
+
+O **SIPO** e uma aplicacao web para gestao do planejamento orcamentario municipal.
+Ele centraliza a criacao de orcamentos (LOA/PPA), a importacao de receitas e despesas via
+planilhas Excel, a parametrizacao de fontes/naturezas por secretaria, o preenchimento da LOA
+pelas secretarias, a aplicacao de cortes e aditivos pelo administrador e a geracao de
+relatorios e impressoes.
 
 ## Stack Tecnologica
 
-- **Backend**: Laravel 11 (PHP 8.2+)
-- **Frontend**: Livewire 3 + Alpine.js + Tailwind CSS 3
-- **Banco de Dados**: MySQL 8.0+
-- **Importacao Excel**: Laravel Excel (maatwebsite/excel)
-- **PDF/Relatorios**: DomPDF ou Snappy
-- **Autenticacao**: Laravel Breeze (simplificado) ou Jetstream
-- **Auditoria**: owen-it/laravel-auditing
+- **Backend**: Laravel 13 (PHP 8.3+)
+- **Frontend**: Livewire 3 + Livewire Volt + Alpine.js + Tailwind CSS
+- **Banco de Dados**: MySQL 8.0+ (SQLite suportado em desenvolvimento/testes)
+- **Importacao Excel**: Laravel Excel (`maatwebsite/excel`)
+- **PDF/Relatorios**: DomPDF (`barryvdh/laravel-dompdf`)
+- **Autenticacao**: Laravel Breeze
+- **Permissoes**: `spatie/laravel-permission` (roles `admin` / `usuario`)
+- **Auditoria**: `owen-it/laravel-auditing`
+- **Testes**: PHPUnit
 - **Servidor**: Apache
+
+---
+
+## Como Rodar o Projeto
+
+Pre-requisitos: PHP 8.3+, Composer, Node.js + npm e um banco MySQL (ou SQLite).
+
+```bash
+# 1. Instalar dependencias e preparar o ambiente
+composer install
+cp .env.example .env
+php artisan key:generate
+
+# 2. Configurar o banco no .env (DB_CONNECTION, DB_DATABASE, etc.)
+php artisan migrate --seed
+
+# 3. Instalar e compilar assets de frontend
+npm install
+npm run build
+```
+
+Para desenvolvimento, o comando abaixo sobe servidor, fila, logs e Vite em paralelo:
+
+```bash
+composer dev
+```
+
+Executar a suite de testes:
+
+```bash
+composer test        # ou: php artisan test
+```
 
 ---
 
@@ -142,55 +182,50 @@ erDiagram
 
 ## Estrutura de Modulos (Laravel)
 
+Estrutura atual do codigo (componentes Livewire e services efetivamente implementados):
+
 ```
 app/
-  Models/           -- Eloquent models para cada tabela
+  Models/                         -- 22 Eloquent models (Orcamento, Receita, DespesaImportada,
+                                     LoaPreenchimento, LoaAcao, Corte, Unidade, Subunidade,
+                                     Natureza, FonteRecurso, ParametrizacaoSecretaria, etc.)
   Http/
-    Controllers/    -- Controllers de rotas (minimo, Livewire faz o grosso)
-    Middleware/
-      EnsureAdmin.php
-      EnsureOrcamentoAberto.php
-    Requests/       -- Form Requests de validacao
+    Controllers/
+      EnvioResumoImpressaoController.php
+      LoaRecenteImpressaoController.php
+      LoaHistoricaImpressaoController.php
+    Middleware/                   -- ex.: garantia de orcamento editavel (orcamento.editavel)
   Livewire/
     Admin/
-      Dashboard.php
-      CriarUsuario.php
-      NovoOrcamento/
-        ImportarReceita.php
-        ImportarDespesa.php
-        ParametrizacaoFonte.php
-        ParametrizacaoNatureza.php
-        ParametrizacaoValores.php
-        ParametrizacaoSecretaria.php
-        ParametrizacaoPrazos.php
-      Cortes/
-        GerenciarCortes.php
-      Relatorios/
-        EvolucaoPreenchimento.php
-        DiferencaValores.php
-        ImprimirOrcamento.php
+      ListaOrcamentosPainel.php
+      NovoOrcamento.php
+      ReceitasOrcamento.php
+      Parametrizacao.php
+      CortesOrcamento.php          -- cortes/aditivos e inclusao de linhas de LOA
+      GerenciarUsuarios.php
+      LoasRecentes.php
+      ConsultarLoas.php
+      ImportarLoaHistorica.php
+      BotaoExcluirOrcamento.php
     Usuario/
-      Dashboard.php
       PreencherLoa.php
       MetasAcoes.php
-      Obras.php
       EnviarOrcamento.php
-      Relatorios/
-        MeusRelatorios.php
+      LoasRecentes.php
+      ConsultarLoasHistoricas.php
+    Concerns/EnforceLoaEditavel.php
+    Forms/LoginForm.php
+    Actions/Logout.php
   Services/
-    ImportacaoReceitaService.php
-    ImportacaoDespesaService.php
-    ParametrizacaoService.php
-    LoaService.php
-    CorteService.php
-    RelatorioService.php
-  Imports/          -- Classes maatwebsite/excel
-    ReceitaImport.php
-    DespesaImport.php
-  Exports/
-    OrcamentoExport.php
-  Policies/         -- Authorization policies
-  Rules/            -- Custom validation rules (ex: ValorInteiroRule)
+    ImportacaoService.php
+    ExercicioAnteriorService.php
+    ReceitaDisponivelService.php
+    LoaHistoricaConsultaService.php
+    NaturezaClassificacaoService.php
+    EnvioResumoService.php
+    FonteVisibilidadeService.php
+  Imports/                        -- Classes maatwebsite/excel (ReceitaImport, DespesaImport)
+  Support/                        -- Helpers e validadores (ex.: ImportacaoDadoValidator)
 ```
 
 ---
@@ -255,23 +290,36 @@ Estas regras devem ser implementadas como **Services** e **Validation Rules**:
 
 ## Rotas Principais
 
+**Administrador** (`role:admin`, prefixo `/admin`)
+
 ```
-/login
 /admin/dashboard
-/admin/usuarios/criar
+/admin/usuarios
 /admin/orcamento/novo
-/admin/orcamento/{id}/importar-receita
-/admin/orcamento/{id}/importar-despesa
-/admin/orcamento/{id}/parametrizacao
-/admin/orcamento/{id}/cortes
+/admin/orcamento/{orcamento}/receitas
+/admin/orcamento/{orcamento}/parametrizacao      (somente orcamento editavel)
+/admin/orcamento/{orcamento}/cortes              (somente orcamento editavel)
 /admin/relatorios
-/usuario/dashboard          -- mostra LOA aberta, totais, %
-/usuario/loa/{id}/preencher
-/usuario/loa/{id}/metas-acoes
-/usuario/loa/{id}/obras
-/usuario/loa/{id}/enviar
-/usuario/relatorios
+/admin/loas-recentes  +  /admin/loas-recentes/imprimir
+/admin/loa-historica/importar
+/admin/loa-historica/consultar
+/admin/loa-historica/imprimir
 ```
+
+**Usuario / Secretarias** (`role:usuario`, prefixo `/usuario`)
+
+```
+/usuario/dashboard
+/usuario/loa/{orcamento}/preencher
+/usuario/loa/{orcamento}/metas-acoes
+/usuario/loa/{orcamento}/enviar
+/usuario/loa/{orcamento}/imprimir-fundos
+/usuario/relatorios
+/usuario/loas-recentes  +  /usuario/loas-recentes/imprimir
+/usuario/loa-historica  +  /usuario/loa-historica/imprimir
+```
+
+Autenticacao (`/login`, etc.) fornecida pelo Laravel Breeze em `routes/auth.php`.
 
 ---
 
@@ -281,9 +329,9 @@ Estas regras devem ser implementadas como **Services** e **Validation Rules**:
 - `maatwebsite/excel` -- importacao/exportacao Excel
 - `barryvdh/laravel-dompdf` -- geracao de PDF
 - `owen-it/laravel-auditing` -- log de auditoria automatico
-- `livewire/livewire` -- componentes reativos
+- `livewire/livewire` + `livewire/volt` -- componentes reativos
 - `spatie/laravel-permission` -- controle de permissoes por role
-- `wire-elements/modal` -- modais Livewire (para formularios de acao, parametrizacao)
+- `laravel/tinker` -- REPL/console
 
 ---
 
