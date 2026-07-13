@@ -224,34 +224,36 @@
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">ID</th>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Unidade</th>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Subunidade</th>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Ação LOA</th>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Natureza</th>
-                            <th class="px-4 py-3 text-left font-medium text-gray-600">Fonte</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Valor bruto</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Deduções</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Adições</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Total líquido</th>
-                            <th class="px-4 py-3 text-right font-medium text-gray-600">Ações</th>
+                            <th class="px-3 py-3 text-left font-medium text-gray-600">ID</th>
+                            <th class="px-3 py-3 text-left font-medium text-gray-600">Unidade</th>
+                            <th class="px-3 py-3 text-left font-medium text-gray-600">Subunidade</th>
+                            <th class="px-3 py-3 text-left font-medium text-gray-600">Ação LOA</th>
+                            <th class="px-3 py-3 text-left font-medium text-gray-600">Natureza</th>
+                            <th class="px-3 py-3 text-left font-medium text-gray-600">Fonte</th>
+                            <th class="px-3 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Valor bruto</th>
+                            <th class="px-3 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Deduções</th>
+                            <th class="px-3 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Adições</th>
+                            <th class="px-3 py-3 text-right font-medium text-gray-600 whitespace-nowrap">Total líquido</th>
+                            <th class="px-3 py-3 text-right font-medium text-gray-600">Ações</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200">
                         @forelse ($linhas as $line)
                             <tr wire:key="loa-line-{{ $line->id }}">
-                                <td class="px-4 py-3 text-gray-500 font-mono text-xs">{{ $line->id }}</td>
-                                <td class="px-4 py-3 text-gray-800 max-w-[14rem] truncate" title="{{ $line->unidade?->descricao }}">
+                                <td class="px-3 py-3 text-gray-500 font-mono text-xs">{{ $line->id }}</td>
+                                <td class="px-3 py-3 text-gray-800 max-w-[12rem] truncate" title="{{ $line->unidade?->descricao }}">
                                     {{ $line->unidade?->descricao ?? '—' }}
                                 </td>
-                                <td class="px-4 py-3 text-gray-600 text-center">{{ $line->subunidade?->rotulo ?? '—' }}</td>
-                                <td class="px-4 py-3 text-gray-800 max-w-xs truncate" title="{{ $line->loaAcao?->nome }}">
+                                <td class="px-3 py-3 text-gray-600 max-w-[10rem] truncate" title="{{ $line->subunidade?->rotulo }}">
+                                    {{ $line->subunidade?->rotulo ?? '—' }}
+                                </td>
+                                <td class="px-3 py-3 text-gray-800 max-w-[14rem] truncate" title="{{ $line->loaAcao?->nome }}">
                                     {{ \Illuminate\Support\Str::limit($line->loaAcao?->nome ?? '—', 40) }}
                                 </td>
-                                <td class="px-4 py-3 text-gray-600 font-mono text-xs" title="{{ $line->natureza?->descricao }}">
+                                <td class="px-3 py-3 text-gray-600 font-mono text-xs" title="{{ $line->natureza?->descricao }}">
                                     {{ $line->natureza?->codigo ?? '—' }}
                                 </td>
-                                <td class="px-4 py-3 text-gray-600 font-mono text-xs">{{ $line->fonte?->codigo ?? '—' }}</td>
+                                <td class="px-3 py-3 text-gray-600 font-mono text-xs">{{ $line->fonte?->codigo ?? '—' }}</td>
                                 @php
                                     $bruto = $line->corte ? (int) $line->corte->valor_original : (int) $line->valor;
                                     $deducao = $line->corte && $line->corte->tipo === 'corte'
@@ -261,27 +263,27 @@
                                         ? (int) $line->corte->valor_cortado - (int) $line->corte->valor_original
                                         : 0;
                                 @endphp
-                                <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap text-gray-700">
+                                <td class="px-3 py-3 text-right tabular-nums whitespace-nowrap text-gray-700">
                                     R$ {{ number_format($bruto, 0, ',', '.') }}
                                 </td>
-                                <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap {{ $deducao > 0 ? 'text-red-600' : '' }}">
+                                <td class="px-3 py-3 text-right tabular-nums whitespace-nowrap {{ $deducao > 0 ? 'text-red-600' : '' }}">
                                     @if ($deducao > 0)
                                         − R$ {{ number_format($deducao, 0, ',', '.') }}
                                     @else
                                         <span class="text-gray-300">—</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap {{ $adicao > 0 ? 'text-emerald-600' : '' }}">
+                                <td class="px-3 py-3 text-right tabular-nums whitespace-nowrap {{ $adicao > 0 ? 'text-emerald-600' : '' }}">
                                     @if ($adicao > 0)
                                         + R$ {{ number_format($adicao, 0, ',', '.') }}
                                     @else
                                         <span class="text-gray-300">—</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-right font-medium tabular-nums whitespace-nowrap text-gray-900">
+                                <td class="px-3 py-3 text-right font-medium tabular-nums whitespace-nowrap text-gray-900">
                                     R$ {{ number_format($line->valor, 0, ',', '.') }}
                                 </td>
-                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                <td class="px-3 py-3 text-right whitespace-nowrap">
                                     <div class="inline-flex gap-2">
                                         @if ((int) $line->valor > 0)
                                             <button type="button" wire:click="openCorteModal({{ $line->id }}, 'corte')"
