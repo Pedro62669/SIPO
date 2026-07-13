@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\OrcamentoStatus;
+use App\Enums\ParametrizacaoClassificacao;
 use App\Models\FonteRecurso;
 use App\Models\FonteUnidadeRestricao;
 use App\Models\Orcamento;
@@ -15,6 +16,8 @@ use App\Models\Unidade;
 use App\Services\ExercicioAnteriorService;
 use App\Services\FonteVisibilidadeService;
 use App\Services\ReceitaDisponivelService;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 
@@ -34,7 +37,8 @@ class Parametrizacao extends Component
 
     public string $restricaoFonteFim = '';
 
-    public ?int $restricaoUnidadeId = null;
+    /** @var array<int, int|string> IDs das secretarias selecionadas (multi-seleção). */
+    public array $restricaoUnidadeIds = [];
 
     public ?int $restricaoSubunidadeId = null;
 
@@ -75,8 +79,22 @@ class Parametrizacao extends Component
         $this->sincronizarFontesDisponiveis();
     }
 
-    public function updatedRestricaoUnidadeId(): void
+    public function updatedRestricaoUnidadeIds(): void
     {
+        // A subunidade só faz sentido quando há uma única secretaria selecionada;
+        // qualquer mudança na seleção zera a escolha de subunidade.
+        $this->restricaoSubunidadeId = null;
+    }
+
+    public function selecionarTodasUnidadesRestricao(): void
+    {
+        $this->restricaoUnidadeIds = Unidade::orderBy('codigo')->pluck('id')->all();
+        $this->restricaoSubunidadeId = null;
+    }
+
+    public function limparUnidadesRestricao(): void
+    {
+        $this->restricaoUnidadeIds = [];
         $this->restricaoSubunidadeId = null;
     }
 
@@ -146,25 +164,41 @@ class Parametrizacao extends Component
     // --- Restricao Fonte ---
     public function addRestricaoFonte(): void
     {
-        $this->validate([
+        // A subunidade só é aplicável quando exatamente uma secretaria é escolhida.
+        $umaUnidade = count($this->restricaoUnidadeIds) === 1;
+
+        $rules = [
             'restricaoFonteInicio' => 'required|string|max:10',
             'restricaoFonteFim' => 'required|string|max:10',
-            'restricaoUnidadeId' => 'required|exists:unidades,id',
-            'restricaoSubunidadeId' => [
+            'restricaoUnidadeIds' => 'required|array|min:1',
+            'restricaoUnidadeIds.*' => 'integer|exists:unidades,id',
+        ];
+
+        if ($umaUnidade) {
+            $rules['restricaoSubunidadeId'] = [
                 'nullable',
-                Rule::exists('subunidades', 'id')->where('unidade_id', $this->restricaoUnidadeId),
-            ],
+                Rule::exists('subunidades', 'id')->where('unidade_id', $this->restricaoUnidadeIds[0]),
+            ];
+        }
+
+        $this->validate($rules, attributes: [
+            'restricaoUnidadeIds' => 'secretaria',
         ]);
 
-        FonteUnidadeRestricao::create([
-            'orcamento_id' => $this->orcamentoId,
-            'fonte_recurso_inicio' => $this->restricaoFonteInicio,
-            'fonte_recurso_fim' => $this->restricaoFonteFim,
-            'unidade_id' => $this->restricaoUnidadeId,
-            'subunidade_id' => $this->restricaoSubunidadeId,
-        ]);
+        // Com várias secretarias, a restrição vale para todas as subunidades de cada uma.
+        $subunidadeId = $umaUnidade ? $this->restricaoSubunidadeId : null;
 
-        $this->reset(['restricaoFonteInicio', 'restricaoFonteFim', 'restricaoUnidadeId', 'restricaoSubunidadeId']);
+        foreach ($this->restricaoUnidadeIds as $unidadeId) {
+            FonteUnidadeRestricao::firstOrCreate([
+                'orcamento_id' => $this->orcamentoId,
+                'fonte_recurso_inicio' => $this->restricaoFonteInicio,
+                'fonte_recurso_fim' => $this->restricaoFonteFim,
+                'unidade_id' => (int) $unidadeId,
+                'subunidade_id' => $subunidadeId,
+            ]);
+        }
+
+        $this->reset(['restricaoFonteInicio', 'restricaoFonteFim', 'restricaoUnidadeIds', 'restricaoSubunidadeId']);
     }
 
     public function deleteRestricaoFonte(int $id): void
@@ -188,7 +222,7 @@ class Parametrizacao extends Component
                 Rule::exists('subunidades', 'id')->where('unidade_id', $this->paramUnidadeId),
             ],
             'paramFonteId' => 'required|exists:fontes_recurso,id',
-            'paramClassificacao' => ['required', Rule::enum(\App\Enums\ParametrizacaoClassificacao::class)],
+            'paramClassificacao' => ['required', Rule::enum(ParametrizacaoClassificacao::class)],
             'paramPercentualAnterior' => 'nullable|numeric|min:0|max:999.99',
             'paramValorLiberado' => 'required|integer|min:0',
         ], attributes: [
@@ -394,7 +428,7 @@ class Parametrizacao extends Component
         session()->flash(
             'status',
             'LOA re-liberada para '.($unidade?->descricao ?? 'a secretaria selecionada')
-            .' com prazo até '.\Carbon\Carbon::parse($this->reliberarPrazo)->format('d/m/Y').'.'
+            .' com prazo até '.Carbon::parse($this->reliberarPrazo)->format('d/m/Y').'.'
         );
 
         $this->reset(['reliberarUnidadeId', 'reliberarPrazo']);
@@ -406,10 +440,10 @@ class Parametrizacao extends Component
      * vale para toda a unidade; com subunidade preenchida, só para aquela.
      */
     private function aplicarRestricoesFonteUnidade(
-        \Illuminate\Support\Collection $fontes,
+        Collection $fontes,
         ?int $unidadeId,
         ?int $subunidadeId
-    ): \Illuminate\Support\Collection {
+    ): Collection {
         if (! $unidadeId) {
             return $fontes;
         }
@@ -478,8 +512,9 @@ class Parametrizacao extends Component
 
     public function render()
     {
-        $subunidadesRestricao = $this->restricaoUnidadeId
-            ? Subunidade::where('unidade_id', $this->restricaoUnidadeId)->orderBy('codigo')->get()
+        // A subunidade só é oferecida quando há exatamente uma secretaria selecionada.
+        $subunidadesRestricao = count($this->restricaoUnidadeIds) === 1
+            ? Subunidade::where('unidade_id', $this->restricaoUnidadeIds[0])->orderBy('codigo')->get()
             : collect();
 
         $subunidadesParam = $this->paramUnidadeId

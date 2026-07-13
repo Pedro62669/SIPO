@@ -122,48 +122,71 @@
                     <h4 class="text-base font-semibold text-gray-900 mb-4">Restrições de faixa de fonte por secretaria</h4>
                     <p class="text-sm text-gray-500 mb-4">Limita o intervalo de códigos de fonte utilizável por unidade (e opcionalmente subunidade).</p>
 
-                    <form wire:submit="addRestricaoFonte" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Fonte (início)</label>
-                            <input type="text" wire:model="restricaoFonteInicio" maxlength="10"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                            @error('restricaoFonteInicio') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                    <form wire:submit="addRestricaoFonte" class="space-y-4 mb-6">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Fonte (início)</label>
+                                <input type="text" wire:model="restricaoFonteInicio" maxlength="10"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                                @error('restricaoFonteInicio') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Fonte (fim)</label>
+                                <input type="text" wire:model="restricaoFonteFim" maxlength="10"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
+                                @error('restricaoFonteFim') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                            </div>
                         </div>
+
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Fonte (fim)</label>
-                            <input type="text" wire:model="restricaoFonteFim" maxlength="10"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                            @error('restricaoFonteFim') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Secretaria (unidade)</label>
-                            <select wire:model.live="restricaoUnidadeId"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm">
-                                <option value="">Selecione…</option>
+                            <div class="flex items-center justify-between">
+                                <label class="block text-sm font-medium text-gray-700">Secretarias (uma ou várias)</label>
+                                <div class="text-xs">
+                                    <button type="button" wire:click="selecionarTodasUnidadesRestricao"
+                                        class="text-blue-600 hover:text-blue-800 font-medium">Selecionar todas</button>
+                                    <span class="text-gray-300 mx-1">|</span>
+                                    <button type="button" wire:click="limparUnidadesRestricao"
+                                        class="text-gray-500 hover:text-gray-700 font-medium">Limpar</button>
+                                </div>
+                            </div>
+                            <div class="mt-1 max-h-48 overflow-y-auto rounded-md border border-gray-300 bg-white p-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
                                 @foreach ($unidades as $u)
-                                    <option value="{{ $u->id }}">{{ $u->codigo }} — {{ $u->descricao }}</option>
+                                    <label class="flex items-center gap-2 text-sm text-gray-700 py-0.5 cursor-pointer">
+                                        <input type="checkbox" value="{{ $u->id }}" wire:model.live="restricaoUnidadeIds"
+                                            class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                                        <span>{{ $u->codigo }} — {{ $u->descricao }}</span>
+                                    </label>
                                 @endforeach
-                            </select>
-                            @error('restricaoUnidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                            </div>
+                            <p class="text-xs text-gray-400 mt-1">{{ count($restricaoUnidadeIds) }} selecionada(s)</p>
+                            @error('restricaoUnidadeIds') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Subunidade</label>
-                            <select wire:model="restricaoSubunidadeId"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
-                                @disabled(! $restricaoUnidadeId)>
-                                <option value="">Todas as subunidades</option>
-                                <option value="" disabled class="text-gray-400">— ou selecione uma específica —</option>
-                                @foreach ($subunidadesRestricao as $s)
-                                    <option value="{{ $s->id }}">{{ $s->rotulo }}</option>
-                                @endforeach
-                            </select>
-                            @error('restricaoSubunidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
-                        </div>
-                        <div class="md:col-span-2 lg:col-span-3 flex justify-end">
-                            <button type="submit"
-                                class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 transition">
-                                Adicionar restrição
-                            </button>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Subunidade</label>
+                                <select wire:model="restricaoSubunidadeId"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm disabled:bg-gray-100 disabled:text-gray-400"
+                                    @disabled(count($restricaoUnidadeIds) !== 1)>
+                                    <option value="">Todas as subunidades</option>
+                                    @if (count($restricaoUnidadeIds) === 1)
+                                        <option value="" disabled class="text-gray-400">— ou selecione uma específica —</option>
+                                        @foreach ($subunidadesRestricao as $s)
+                                            <option value="{{ $s->id }}">{{ $s->rotulo }}</option>
+                                        @endforeach
+                                    @endif
+                                </select>
+                                @if (count($restricaoUnidadeIds) > 1)
+                                    <p class="text-xs text-gray-400 mt-1">Com múltiplas secretarias, a restrição vale para todas as subunidades de cada uma.</p>
+                                @endif
+                                @error('restricaoSubunidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="submit"
+                                    class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 transition">
+                                    Adicionar restrição
+                                </button>
+                            </div>
                         </div>
                     </form>
 

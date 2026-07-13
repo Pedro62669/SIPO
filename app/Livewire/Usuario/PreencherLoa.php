@@ -72,6 +72,27 @@ class PreencherLoa extends Component
      */
     public array $sugestaoValores = [];
 
+    /**
+     * Fonte escolhida pelo usuário para cada linha sugerida da LOA anterior.
+     * Permite trocar a fonte pré-carregada antes de lançar (ex.: quando a fonte
+     * original não está parametrizada). O padrão é a fonte da própria despesa.
+     * Estrutura: [loaAcaoId => [despesaImportadaId => fonteRecursoId]].
+     *
+     * @var array<int, array<int, int>>
+     */
+    public array $sugestaoFontes = [];
+
+    /**
+     * Despesas sugeridas cujo lançamento falhou por falta de saldo liberado,
+     * usadas para destacar a linha correspondente na tela. O motivo distingue
+     * "valor" (parametrização existe, mas sem valor) de "fonte" (sem
+     * parametrização, fonte provavelmente errada).
+     * Estrutura: [loaAcaoId => [despesaImportadaId => 'valor'|'fonte']].
+     *
+     * @var array<int, array<int, string>>
+     */
+    public array $sugestoesSemParametrizacao = [];
+
     /** Saldo disponível (em centavos) para a combinação fonte+classificação selecionada no modal de nova linha. */
     public ?int $saldoDisponivelModalCentavos = null;
 
@@ -444,6 +465,7 @@ class PreencherLoa extends Component
         }
 
         $this->resetValidation("sugestaoValores.{$loaAcaoId}");
+        unset($this->sugestoesSemParametrizacao[$loaAcaoId]);
 
         $this->aplicarEscopoSubunidade();
 
@@ -464,8 +486,12 @@ class PreencherLoa extends Component
             return;
         }
 
-        // Pré-valida o lote inteiro antes de criar qualquer linha.
-        $saldoAcumulado = [];
+        // Ids de fontes válidas, para aceitar apenas trocas de fonte legítimas.
+        $fontesValidas = FonteRecurso::pluck('id')->flip();
+
+        // Reúne as despesas a lançar (valor > 0, sem duplicidade), já com sua
+        // classificação e a fonte efetiva (original ou trocada pelo usuário).
+        $aLancar = [];
         foreach ($valores as $despesaId => $valor) {
             $valor = (int) $valor;
             if ($valor <= 0) {
@@ -477,34 +503,87 @@ class PreencherLoa extends Component
                 continue;
             }
 
+            $fonteOriginal = (int) $despesa->fonte_id;
+            $fonteEscolhida = (int) ($this->sugestaoFontes[$loaAcaoId][(int) $despesaId] ?? 0);
+            $fonteId = ($fonteEscolhida > 0 && $fontesValidas->has($fonteEscolhida)) ? $fonteEscolhida : $fonteOriginal;
+
             $existsDup = LoaPreenchimento::where('orcamento_id', $this->orcamentoId)
                 ->where('loa_acao_id', $loaAcaoId)
                 ->where('natureza_id', $despesa->natureza_id)
-                ->where('fonte_id', $despesa->fonte_id)
+                ->where('fonte_id', $fonteId)
                 ->exists();
             if ($existsDup) {
                 continue;
             }
 
             $natureza = Natureza::find($despesa->natureza_id);
-            $classificacao = app(NaturezaClassificacaoService::class)->classificacaoSlug($natureza);
-            $key = "{$despesa->fonte_id}|{$classificacao}";
+            $classificacao = (string) app(NaturezaClassificacaoService::class)->classificacaoSlug($natureza);
 
-            if (! isset($saldoAcumulado[$key])) {
-                $liberadoBucket = $this->valorLiberadoCentavos($this->orcamentoId, $unidadeId, (int) $despesa->fonte_id, (string) $classificacao, $this->subunidadeId);
-                if ($liberadoBucket === 0) {
-                    $this->addError("sugestaoValores.{$loaAcaoId}", 'Sem parametrização configurada para uma das fontes/classificações.');
+            // Chave do "bucket" de saldo: por classificação, ou 'geral' quando o
+            // saldo vem do coringa (várias classificações compartilham o mesmo pool).
+            $bucketCls = $this->usaBucketGeral($this->orcamentoId, $unidadeId, $fonteId, $classificacao, $this->subunidadeId)
+                ? ParametrizacaoClassificacao::Geral->value
+                : $classificacao;
 
-                    return;
-                }
-                $preenchidoBucket = $this->totalPreenchidoCentavos($this->orcamentoId, $unidadeId, (int) $despesa->fonte_id, (string) $classificacao, null, $this->subunidadeId);
-                $saldoAcumulado[$key] = $liberadoBucket - $preenchidoBucket;
+            $aLancar[] = [
+                'despesa_id' => (int) $despesaId,
+                'natureza_id' => (int) $despesa->natureza_id,
+                'fonte_id' => $fonteId,
+                'fonte_original_id' => $fonteOriginal,
+                'classificacao' => $classificacao,
+                'bucket_key' => $fonteId.'|'.$bucketCls,
+                'valor' => $valor,
+            ];
+        }
+
+        // Destaca todas as linhas sem saldo liberado, distinguindo o motivo:
+        //  - 'valor': existe parametrização para a fonte/classificação, mas o valor liberado é zero (falta de valor);
+        //  - 'fonte': não há parametrização para a fonte/classificação (fonte provavelmente errada).
+        $liberadoPorBucket = [];
+        $semParametrizacao = [];
+        foreach ($aLancar as $item) {
+            $key = $item['bucket_key'];
+            if (! array_key_exists($key, $liberadoPorBucket)) {
+                $liberadoPorBucket[$key] = $this->valorLiberadoCentavos($this->orcamentoId, $unidadeId, $item['fonte_id'], $item['classificacao'], $this->subunidadeId);
+            }
+            if ($liberadoPorBucket[$key] === 0) {
+                $temParametrizacao = $this->parametrizacaoConfigurada($this->orcamentoId, $unidadeId, $item['fonte_id'], $item['classificacao'], $this->subunidadeId);
+                $semParametrizacao[$item['despesa_id']] = $temParametrizacao ? 'valor' : 'fonte';
+            }
+        }
+
+        if (! empty($semParametrizacao)) {
+            $this->sugestoesSemParametrizacao[$loaAcaoId] = $semParametrizacao;
+
+            $motivos = [];
+            if (in_array('valor', $semParametrizacao, true)) {
+                $motivos[] = 'falta o valor liberado para a fonte/classificação';
+            }
+            if (in_array('fonte', $semParametrizacao, true)) {
+                $motivos[] = 'a fonte não está parametrizada (verifique se está errada)';
             }
 
-            $saldoAcumulado[$key] -= $valor * 100;
+            $this->addError(
+                "sugestaoValores.{$loaAcaoId}",
+                'Não é possível lançar: '.implode('; ', $motivos).'. Ajuste as linhas destacadas.'
+            );
+
+            return;
+        }
+
+        // Pré-valida o saldo acumulado antes de criar qualquer linha.
+        $saldoAcumulado = [];
+        foreach ($aLancar as $item) {
+            $key = $item['bucket_key'];
+            if (! isset($saldoAcumulado[$key])) {
+                $preenchidoBucket = $this->totalPreenchidoCentavos($this->orcamentoId, $unidadeId, $item['fonte_id'], $item['classificacao'], null, $this->subunidadeId);
+                $saldoAcumulado[$key] = $liberadoPorBucket[$key] - $preenchidoBucket;
+            }
+
+            $saldoAcumulado[$key] -= $item['valor'] * 100;
 
             if ($saldoAcumulado[$key] < 0) {
-                $saldoAntes = ($saldoAcumulado[$key] + $valor * 100) / 100;
+                $saldoAntes = ($saldoAcumulado[$key] + $item['valor'] * 100) / 100;
                 $this->addError("sugestaoValores.{$loaAcaoId}", 'Saldo insuficiente. Disponível: R$ '.number_format($saldoAntes, 2, ',', '.').'. Ajuste os valores.');
 
                 return;
@@ -514,21 +593,11 @@ class PreencherLoa extends Component
         $criadas = 0;
         $ignoradas = 0;
 
-        foreach ($valores as $despesaId => $valor) {
-            $valor = (int) $valor;
-            if ($valor <= 0) {
-                continue;
-            }
-
-            $despesa = DespesaImportada::find((int) $despesaId);
-            if (! $despesa || ! $despesa->natureza_id || ! $despesa->fonte_id) {
-                continue;
-            }
-
+        foreach ($aLancar as $item) {
             $exists = LoaPreenchimento::where('orcamento_id', $this->orcamentoId)
                 ->where('loa_acao_id', $loaAcaoId)
-                ->where('natureza_id', $despesa->natureza_id)
-                ->where('fonte_id', $despesa->fonte_id)
+                ->where('natureza_id', $item['natureza_id'])
+                ->where('fonte_id', $item['fonte_id'])
                 ->exists();
             if ($exists) {
                 $ignoradas++;
@@ -541,16 +610,34 @@ class PreencherLoa extends Component
                 'unidade_id' => $unidadeId,
                 'subunidade_id' => $this->subunidadeId,
                 'loa_acao_id' => $loaAcaoId,
-                'natureza_id' => $despesa->natureza_id,
-                'fonte_id' => $despesa->fonte_id,
+                'natureza_id' => $item['natureza_id'],
+                'fonte_id' => $item['fonte_id'],
                 'detalhamento' => null,
-                'valor' => $valor,
+                'valor' => $item['valor'],
                 'observacao' => null,
             ]);
             $criadas++;
+
+            // Fonte trocada: dispensa a sugestão original (natureza + fonte antiga)
+            // para que ela não reapareça duplicada como pendente.
+            if ($item['fonte_id'] !== $item['fonte_original_id']) {
+                LoaSugestaoDispensada::firstOrCreate(
+                    [
+                        'orcamento_id' => $this->orcamentoId,
+                        'loa_acao_id' => $loaAcaoId,
+                        'natureza_id' => $item['natureza_id'],
+                        'fonte_id' => $item['fonte_original_id'],
+                    ],
+                    [
+                        'unidade_id' => $unidadeId,
+                        'subunidade_id' => $this->subunidadeId,
+                        'user_id' => auth()->id(),
+                    ]
+                );
+            }
         }
 
-        unset($this->sugestaoValores[$loaAcaoId]);
+        unset($this->sugestaoValores[$loaAcaoId], $this->sugestaoFontes[$loaAcaoId]);
 
         if ($criadas === 0) {
             session()->flash('error', 'Nenhuma linha criada. Informe valores maiores que zero.');
@@ -607,9 +694,41 @@ class PreencherLoa extends Component
             ]
         );
 
-        unset($this->sugestaoValores[$loaAcaoId][$despesaImportadaId]);
+        unset(
+            $this->sugestaoValores[$loaAcaoId][$despesaImportadaId],
+            $this->sugestaoFontes[$loaAcaoId][$despesaImportadaId]
+        );
+
+        // Remove o destaque da linha dispensada, se houver.
+        unset($this->sugestoesSemParametrizacao[$loaAcaoId][$despesaImportadaId]);
 
         session()->flash('status', 'Sugestão removida. Esta natureza não aparecerá mais como pendente nesta ação.');
+    }
+
+    /**
+     * Desfaz a remoção de uma sugestão (LOA anterior): apaga o registro de
+     * dispensa para que a linha volte a aparecer como pendente na ação.
+     */
+    public function restaurarSugestao(int $loaAcaoId, int $dispensadaId): void
+    {
+        if ($this->bloquearSeForaDoPrazo()) {
+            return;
+        }
+
+        $this->aplicarEscopoSubunidade();
+
+        $unidadeId = auth()->user()->unidade_id;
+
+        $removidas = LoaSugestaoDispensada::where('id', $dispensadaId)
+            ->where('orcamento_id', $this->orcamentoId)
+            ->where('loa_acao_id', $loaAcaoId)
+            ->where('unidade_id', $unidadeId)
+            ->where('subunidade_id', $this->subunidadeId)
+            ->delete();
+
+        if ($removidas > 0) {
+            session()->flash('status', 'Sugestão restaurada. A linha voltou a aparecer para preenchimento.');
+        }
     }
 
     public function deleteLine(int $lineId): void
@@ -649,12 +768,46 @@ class PreencherLoa extends Component
 
     private function valorLiberadoCentavos(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): int
     {
+        // Classificação específica tem precedência; na ausência dela, usa a 'geral'
+        // (coringa que cobre qualquer natureza da fonte).
+        if ($this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $classificacaoSlug, $subunidadeId)) {
+            return $this->somaLiberadoExata($orcamentoId, $unidadeId, $fonteId, $classificacaoSlug, $subunidadeId);
+        }
+
+        $geral = ParametrizacaoClassificacao::Geral->value;
+        if ($classificacaoSlug !== $geral
+            && $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $geral, $subunidadeId)) {
+            return $this->somaLiberadoExata($orcamentoId, $unidadeId, $fonteId, $geral, $subunidadeId);
+        }
+
+        return 0;
+    }
+
+    /**
+     * Indica se existe parametrização (mesmo com valor zero) para a fonte/classificação,
+     * considerando a 'geral' como coringa. Serve para distinguir "falta de valor"
+     * (parametrização existe) de "fonte errada" (não há parametrização).
+     */
+    private function parametrizacaoConfigurada(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): bool
+    {
+        if ($this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $classificacaoSlug, $subunidadeId)) {
+            return true;
+        }
+
+        $geral = ParametrizacaoClassificacao::Geral->value;
+
+        return $classificacaoSlug !== $geral
+            && $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $geral, $subunidadeId);
+    }
+
+    /** Soma do valor liberado para a classificação exata (precedência subunidade > geral-null). */
+    private function somaLiberadoExata(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): int
+    {
         $base = ParametrizacaoSecretaria::where('orcamento_id', $orcamentoId)
             ->where('unidade_id', $unidadeId)
             ->where('fonte_id', $fonteId)
             ->where('classificacao', $classificacaoSlug);
 
-        // Parametrização específica da subunidade tem precedência sobre a geral (subunidade_id = null).
         if ($subunidadeId && (clone $base)->where('subunidade_id', $subunidadeId)->exists()) {
             return (int) (clone $base)->where('subunidade_id', $subunidadeId)->sum('valor_liberado');
         }
@@ -662,19 +815,54 @@ class PreencherLoa extends Component
         return (int) (clone $base)->whereNull('subunidade_id')->sum('valor_liberado');
     }
 
+    /** Existe linha de parametrização para a classificação exata (mesmo com valor zero)? */
+    private function parametrizacaoExisteExata(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): bool
+    {
+        $base = ParametrizacaoSecretaria::where('orcamento_id', $orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->where('fonte_id', $fonteId)
+            ->where('classificacao', $classificacaoSlug);
+
+        if ($subunidadeId && (clone $base)->where('subunidade_id', $subunidadeId)->exists()) {
+            return true;
+        }
+
+        return (clone $base)->whereNull('subunidade_id')->exists();
+    }
+
+    /**
+     * O saldo desta fonte/classificação vem do bucket 'geral' (coringa)? Ocorre
+     * quando não há parametrização específica da classificação, mas há 'geral'.
+     */
+    private function usaBucketGeral(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): bool
+    {
+        $geral = ParametrizacaoClassificacao::Geral->value;
+        if ($classificacaoSlug === $geral) {
+            return true;
+        }
+
+        return ! $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $classificacaoSlug, $subunidadeId)
+            && $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $geral, $subunidadeId);
+    }
+
     private function totalPreenchidoCentavos(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $excluirLinhaId = null, ?int $subunidadeId = null): int
     {
+        $query = LoaPreenchimento::where('orcamento_id', $orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->where('fonte_id', $fonteId)
+            ->when($subunidadeId, fn ($q) => $q->where('subunidade_id', $subunidadeId))
+            ->when($excluirLinhaId, fn ($q) => $q->where('id', '!=', $excluirLinhaId));
+
+        // No bucket 'geral' a fonte tem um único pool para todas as classificações.
+        if ($this->usaBucketGeral($orcamentoId, $unidadeId, $fonteId, $classificacaoSlug, $subunidadeId)) {
+            return (int) $query->sum('valor') * 100;
+        }
+
         $naturezaIds = app(NaturezaClassificacaoService::class)
             ->naturezasPorClassificacao($classificacaoSlug)
             ->pluck('id');
 
-        return (int) LoaPreenchimento::where('orcamento_id', $orcamentoId)
-            ->where('unidade_id', $unidadeId)
-            ->where('fonte_id', $fonteId)
-            ->whereIn('natureza_id', $naturezaIds)
-            ->when($subunidadeId, fn ($q) => $q->where('subunidade_id', $subunidadeId))
-            ->when($excluirLinhaId, fn ($q) => $q->where('id', '!=', $excluirLinhaId))
-            ->sum('valor') * 100;
+        return (int) $query->whereIn('natureza_id', $naturezaIds)->sum('valor') * 100;
     }
 
     private function getFilteredFontes()
@@ -797,6 +985,7 @@ class PreencherLoa extends Component
 
         // Sugestões de linhas a partir da LOA histórica mais recente.
         $sugestoesPorAcao = collect();
+        $dispensadasPorAcao = collect();
         if ($contextoPronto && $unidade && $orcamento = Orcamento::find($this->orcamentoId)) {
             $orcamentoAnterior = Orcamento::where('is_historico', true)
                 ->where('ano', '<', $orcamento->ano)
@@ -804,13 +993,19 @@ class PreencherLoa extends Component
                 ->first();
 
             if ($orcamentoAnterior) {
-                $dispensadasKeys = LoaSugestaoDispensada::query()
+                $dispensadas = LoaSugestaoDispensada::query()
                     ->where('orcamento_id', $this->orcamentoId)
                     ->where('unidade_id', $unidade->id)
                     ->where('subunidade_id', $this->subunidadeId)
-                    ->get()
+                    ->with(['natureza', 'fonte'])
+                    ->get();
+
+                $dispensadasKeys = $dispensadas
                     ->map(fn (LoaSugestaoDispensada $d) => "{$d->loa_acao_id}:{$d->natureza_id}:{$d->fonte_id}")
                     ->flip();
+
+                // Sugestões removidas, agrupadas por ação, para permitir restaurá-las.
+                $dispensadasPorAcao = $dispensadas->groupBy('loa_acao_id');
 
                 $acoesComOriginal = $loaAcoes->getCollection()
                     ->filter(fn ($la) => (bool) $la->acao_original_id);
@@ -847,6 +1042,43 @@ class PreencherLoa extends Component
             }
         }
 
+        // Fontes com saldo liberado (>0) por classificação, no contexto atual.
+        // Só oferecemos na troca de fonte as que realmente vão lançar; e mapeamos
+        // a classificação de cada natureza sugerida para a view usar.
+        $svc = app(NaturezaClassificacaoService::class);
+        $fontesParametrizadas = collect();
+        $classificacaoPorNatureza = collect();
+
+        if ($contextoPronto && $unidade && $sugestoesPorAcao->isNotEmpty()) {
+            $classificacaoPorNatureza = $sugestoesPorAcao->flatten(1)
+                ->keyBy('natureza_id')
+                ->map(fn ($s) => (string) $svc->classificacaoSlug($s->natureza));
+
+            // Fontes candidatas: qualquer fonte com parametrização (inclusive 'geral').
+            $candidatas = FonteRecurso::whereIn('id',
+                ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
+                    ->where('unidade_id', $unidade->id)
+                    ->pluck('fonte_id')->unique()
+            )->orderBy('codigo')->get();
+
+            // Para cada classificação das sugestões, mantém só as fontes que têm
+            // saldo liberado (>0), usando a mesma regra do lançamento (com 'geral').
+            $fontesParametrizadas = $classificacaoPorNatureza->values()->filter()->unique()
+                ->mapWithKeys(fn ($cls) => [
+                    $cls => $candidatas->filter(
+                        fn ($f) => $this->valorLiberadoCentavos($this->orcamentoId, $unidade->id, (int) $f->id, $cls, $this->subunidadeId) > 0
+                    )->values(),
+                ]);
+
+            // Pré-seleciona a fonte de cada sugestão pendente (sem sobrescrever uma
+            // troca já feita pelo usuário), para o <select> exibir o valor correto.
+            foreach ($sugestoesPorAcao as $laId => $sugestoesDaAcao) {
+                foreach ($sugestoesDaAcao as $s) {
+                    $this->sugestaoFontes[$laId][$s->id] ??= (int) $s->fonte_id;
+                }
+            }
+        }
+
         return view('livewire.usuario.preencher-loa', [
             'orcamento' => Orcamento::find($this->orcamentoId),
             'unidade' => $unidade,
@@ -871,6 +1103,9 @@ class PreencherLoa extends Component
             'podeEditar' => $this->podeEditarLoa(),
             'prazoFinal' => $this->prazoFinalLoa(),
             'sugestoesPorAcao' => $sugestoesPorAcao,
+            'dispensadasPorAcao' => $dispensadasPorAcao,
+            'fontesParametrizadas' => $fontesParametrizadas,
+            'classificacaoPorNatureza' => $classificacaoPorNatureza,
             'tiposAcao' => TipoAcao::cases(),
         ]);
     }
