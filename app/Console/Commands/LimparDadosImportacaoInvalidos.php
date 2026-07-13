@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\DespesaImportada;
+use App\Models\EnvioOrcamento;
 use App\Models\FonteRecurso;
 use App\Models\LoaAcao;
 use App\Models\LoaPreenchimento;
@@ -10,17 +11,20 @@ use App\Models\LoaSugestaoDispensada;
 use App\Models\ParametrizacaoSecretaria;
 use App\Models\RegraPercentual;
 use App\Models\Subunidade;
+use App\Models\Unidade;
+use App\Models\User;
 use App\Support\ImportacaoDadoValidator;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 
 class LimparDadosImportacaoInvalidos extends Command
 {
     protected $signature = 'sipo:limpar-dados-importacao-invalidos
                             {--dry-run : Apenas lista, não exclui}
                             {--force : Exclui registros inválidos sem vínculos}
-                            {--tabela= : subunidades, fontes ou todas (padrão: todas)}';
+                            {--tabela= : subunidades, unidades, fontes ou todas (padrão: todas)}';
 
-    protected $description = 'Remove subunidades e fontes criadas com dados monetários por erro de importação';
+    protected $description = 'Remove unidades, subunidades e fontes criadas com dados numéricos/monetários por erro de importação';
 
     public function handle(): int
     {
@@ -40,12 +44,16 @@ class LimparDadosImportacaoInvalidos extends Command
             $ok = $this->limparSubunidades($dryRun, $force) && $ok;
         }
 
+        if (in_array($tabela, ['todas', 'unidades'], true)) {
+            $ok = $this->limparUnidades($dryRun, $force) && $ok;
+        }
+
         if (in_array($tabela, ['todas', 'fontes'], true)) {
             $ok = $this->limparFontes($dryRun, $force) && $ok;
         }
 
-        if (! in_array($tabela, ['todas', 'subunidades', 'fontes'], true)) {
-            $this->error('Opção --tabela inválida. Use: subunidades, fontes ou todas.');
+        if (! in_array($tabela, ['todas', 'subunidades', 'unidades', 'fontes'], true)) {
+            $this->error('Opção --tabela inválida. Use: subunidades, unidades, fontes ou todas.');
 
             return self::FAILURE;
         }
@@ -60,7 +68,7 @@ class LimparDadosImportacaoInvalidos extends Command
         $invalidas = Subunidade::query()
             ->orderByDesc('id')
             ->get()
-            ->filter(fn (Subunidade $s) => ImportacaoDadoValidator::pareceValorMonetario($s->descricao));
+            ->filter(fn (Subunidade $s) => ImportacaoDadoValidator::descricaoUnidadeInvalida($s->descricao));
 
         if ($invalidas->isEmpty()) {
             $this->line('Nenhuma subunidade inválida.');
@@ -76,6 +84,33 @@ class LimparDadosImportacaoInvalidos extends Command
             fn (Subunidade $s) => [$s->id, $s->unidade_id, $s->codigo, $s->descricao],
             ['ID', 'Unidade', 'Código', 'Descrição'],
             'subunidade'
+        );
+    }
+
+    private function limparUnidades(bool $dryRun, bool $force): bool
+    {
+        $this->newLine();
+        $this->info('=== Unidades (secretarias) ===');
+
+        $invalidas = Unidade::query()
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (Unidade $u) => ImportacaoDadoValidator::descricaoUnidadeInvalida($u->descricao));
+
+        if ($invalidas->isEmpty()) {
+            $this->line('Nenhuma unidade inválida.');
+
+            return true;
+        }
+
+        return $this->processarExclusoes(
+            $invalidas,
+            $dryRun,
+            $force,
+            fn (Unidade $u) => $this->contarVinculosUnidade($u->id),
+            fn (Unidade $u) => [$u->id, $u->codigo, $u->descricao],
+            ['ID', 'Código', 'Descrição'],
+            'unidade'
         );
     }
 
@@ -109,7 +144,7 @@ class LimparDadosImportacaoInvalidos extends Command
     /**
      * @template T of \Illuminate\Database\Eloquent\Model
      *
-     * @param  \Illuminate\Support\Collection<int, T>  $invalidas
+     * @param  Collection<int, T>  $invalidas
      * @param  callable(T): array{total: int}  $contarVinculos
      * @param  callable(T): array<int, mixed>  $linhaTabela
      */
@@ -160,6 +195,22 @@ class LimparDadosImportacaoInvalidos extends Command
         }
 
         return true;
+    }
+
+    /**
+     * @return array{subunidades: int, despesas: int, parametrizacoes: int, loa_acoes: int, users: int, envios: int, total: int}
+     */
+    private function contarVinculosUnidade(int $unidadeId): array
+    {
+        $subunidades = Subunidade::where('unidade_id', $unidadeId)->count();
+        $despesas = DespesaImportada::where('unidade_id', $unidadeId)->count();
+        $parametrizacoes = ParametrizacaoSecretaria::where('unidade_id', $unidadeId)->count();
+        $loaAcoes = LoaAcao::where('unidade_id', $unidadeId)->count();
+        $users = User::where('unidade_id', $unidadeId)->count();
+        $envios = EnvioOrcamento::where('unidade_id', $unidadeId)->count();
+        $total = $subunidades + $despesas + $parametrizacoes + $loaAcoes + $users + $envios;
+
+        return compact('subunidades', 'despesas', 'parametrizacoes', 'loaAcoes', 'users', 'envios', 'total');
     }
 
     /**

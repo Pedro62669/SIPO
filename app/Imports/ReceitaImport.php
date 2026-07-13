@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Models\FonteRecurso;
 use App\Models\Receita;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
@@ -16,10 +17,12 @@ class ReceitaImport implements SkipsEmptyRows, ToModel, WithHeadingRow
 
     public function model(array $row): ?Receita
     {
-        $natureza = $row['natureza_da_receita'] ?? $row['natureza'] ?? null;
-        $descricao = $row['descricao'] ?? $row['descrição'] ?? null;
-        $fonte = $row['fonte_de_recurso'] ?? $row['fonte'] ?? null;
-        $valor = $row['valor'] ?? 0;
+        // Não dependemos da slug exata do cabeçalho (varia entre ambientes /
+        // versões do PhpSpreadsheet). Localizamos a coluna pelo nome normalizado.
+        $natureza = $this->valorPorCabecalho($row, ['natureza da receita', 'natureza']);
+        $descricao = $this->valorPorCabecalho($row, ['descricao']);
+        $fonte = $this->valorPorCabecalho($row, ['fonte de recurso', 'fonte']);
+        $valor = $this->valorPorCabecalho($row, ['valor']) ?? 0;
 
         if (! $natureza) {
             return null;
@@ -43,6 +46,42 @@ class ReceitaImport implements SkipsEmptyRows, ToModel, WithHeadingRow
             'valor' => $valorCentavos,
             'eh_deducao' => false,
         ]);
+    }
+
+    /**
+     * Retorna o valor da primeira coluna cujo cabeçalho normalizado contém um dos
+     * termos procurados. Torna o import imune a variações de slug entre ambientes
+     * (ex.: "Fonte de Recurso", "fonte_de_recurso", "Fonte").
+     *
+     * @param  array<string, mixed>  $row
+     * @param  list<string>  $needles
+     */
+    private function valorPorCabecalho(array $row, array $needles): mixed
+    {
+        foreach ($row as $chave => $valor) {
+            $cabecalho = $this->normalizeHeader((string) $chave);
+            if ($cabecalho === '') {
+                continue;
+            }
+
+            foreach ($needles as $needle) {
+                if (str_contains($cabecalho, $this->normalizeHeader($needle))) {
+                    return $valor;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeHeader(string $value): string
+    {
+        return Str::of($value)
+            ->lower()
+            ->ascii()
+            ->replace(['_', '-', '.', ':'], ' ')
+            ->squish()
+            ->toString();
     }
 
     /**

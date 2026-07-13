@@ -39,9 +39,9 @@ class ImportacaoService
         foreach ($rows as $row) {
             try {
                 $unidadeDescricao = trim((string) ($row['unidade_descricao'] ?? ''));
-                if (ImportacaoDadoValidator::pareceValorMonetario($unidadeDescricao)) {
+                if (ImportacaoDadoValidator::descricaoUnidadeInvalida($unidadeDescricao)) {
                     throw new \RuntimeException(
-                        'Descrição da unidade parece valor monetário (verifique colunas da planilha). Valor recebido: '.$unidadeDescricao
+                        'Descrição da unidade parece valor/número (verifique colunas da planilha). Valor recebido: '.$unidadeDescricao
                     );
                 }
 
@@ -51,9 +51,9 @@ class ImportacaoService
                 );
 
                 $subunidadeDescricao = trim((string) ($row['subunidade_descricao'] ?? ''));
-                if (ImportacaoDadoValidator::pareceValorMonetario($subunidadeDescricao)) {
+                if (ImportacaoDadoValidator::descricaoUnidadeInvalida($subunidadeDescricao)) {
                     throw new \RuntimeException(
-                        'Descrição da subunidade parece valor monetário (verifique colunas da planilha). Valor recebido: '.$subunidadeDescricao
+                        'Descrição da subunidade parece valor/número (verifique colunas da planilha). Valor recebido: '.$subunidadeDescricao
                     );
                 }
 
@@ -146,6 +146,7 @@ class ImportacaoService
 
                 if (! $despesa) {
                     $notFound++;
+
                     continue;
                 }
 
@@ -288,6 +289,7 @@ class ImportacaoService
             ->get()
             ->first(function (Unidade $unidade) use ($descricao) {
                 $atual = Str::of((string) $unidade->descricao)->ascii()->lower()->squish()->toString();
+
                 return $atual === $descricao;
             });
     }
@@ -314,6 +316,7 @@ class ImportacaoService
             ->get()
             ->first(function (Subunidade $subunidade) use ($descricao) {
                 $atual = Str::of((string) $subunidade->descricao)->ascii()->lower()->squish()->toString();
+
                 return $atual === $descricao;
             });
     }
