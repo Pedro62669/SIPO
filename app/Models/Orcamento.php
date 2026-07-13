@@ -127,6 +127,21 @@ class Orcamento extends Model implements AuditableContract
     }
 
     /**
+     * Indica se a unidade participa deste orçamento, isto é, recebeu
+     * parametrização (valor liberado) do admin. Unidades sem liberação não
+     * devem ver nem preencher a LOA no painel — a LOA só aparece para as
+     * secretarias efetivamente liberadas.
+     */
+    public function unidadeEnvolvida(?int $unidadeId): bool
+    {
+        if (! $unidadeId) {
+            return false;
+        }
+
+        return $this->unidadesEnvolvidasIds()->contains($unidadeId);
+    }
+
+    /**
      * IDs das unidades envolvidas que ainda NÃO enviaram esta LOA.
      *
      * @return Collection<int, int>

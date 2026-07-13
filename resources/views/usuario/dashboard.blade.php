@@ -17,7 +17,11 @@
                 $orcamentosAbertos = \App\Models\Orcamento::where('status', 'aberto')
                     ->orderByDesc('ano')
                     ->orderByDesc('id')
-                    ->get();
+                    ->get()
+                    // Só exibe LOAs em que a secretaria foi liberada (parametrizada)
+                    // pelo admin. Sem liberação a LOA não aparece para a unidade.
+                    ->filter(fn ($o) => $o->unidadeEnvolvida($unidadeIdUser))
+                    ->values();
                 // Prioriza a LOA que o usuário realmente pode editar (prazo válido,
                 // possivelmente estendido para sua unidade). Cai para a mais recente
                 // só quando nenhuma estiver editável.

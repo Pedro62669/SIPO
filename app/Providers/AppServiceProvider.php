@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,6 +27,10 @@ class AppServiceProvider extends ServiceProvider
     {
         Carbon::setLocale(config('app.locale'));
         setlocale(LC_TIME, 'pt_BR.UTF-8', 'pt_BR', 'ptb');
+
+        // Senha mínima de 6 caracteres (vale para "Atualizar senha" e "Redefinir senha",
+        // que usam Password::defaults()).
+        Password::defaults(fn () => Password::min(6));
 
         if (str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
