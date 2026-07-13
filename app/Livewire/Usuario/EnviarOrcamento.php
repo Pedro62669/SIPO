@@ -4,7 +4,6 @@ namespace App\Livewire\Usuario;
 
 use App\Enums\EnvioOrcamentoStatus;
 use App\Enums\LoaAcaoStatus;
-use App\Enums\ParametrizacaoClassificacao;
 use App\Livewire\Concerns\EnforceLoaEditavel;
 use App\Models\EnvioOrcamento;
 use App\Models\FonteRecurso;
@@ -13,7 +12,8 @@ use App\Models\LoaPreenchimento;
 use App\Models\Orcamento;
 use App\Models\ParametrizacaoSecretaria;
 use App\Models\Subunidade;
-use App\Services\NaturezaClassificacaoService;
+use App\Services\EnvioResumoService;
+use Illuminate\Support\Collection;
 use Livewire\Component;
 
 class EnviarOrcamento extends Component
@@ -85,7 +85,7 @@ class EnviarOrcamento extends Component
      * não receberam nenhuma linha de preenchimento. Cada item:
      *   ['subunidade' => Subunidade, 'acoes' => Collection<string>, 'label' => string]
      */
-    private function subunidadesComPendencia(int $unidadeId): \Illuminate\Support\Collection
+    private function subunidadesComPendencia(int $unidadeId): Collection
     {
         $subunidades = Subunidade::where('unidade_id', $unidadeId)
             ->orderBy('codigo')
@@ -115,51 +115,18 @@ class EnviarOrcamento extends Component
             ->values();
     }
 
-    private function classificacaoForLine(LoaPreenchimento $line): string
-    {
-        // A classificação de uma linha é definida pela natureza escolhida
-        // (o preenchimento valida que a natureza pertence à classificação).
-        // A parametrização entra só como fallback quando a natureza não tem
-        // vínculo direto — caso contrário, fontes com mais de uma classificação
-        // (ex.: Pessoal e Custeio na mesma fonte) agrupariam tudo na primeira.
-        $slug = app(NaturezaClassificacaoService::class)->classificacaoSlug($line->natureza);
-        if ($slug !== null) {
-            return $slug;
-        }
-
-        $param = ParametrizacaoSecretaria::query()
-            ->where('orcamento_id', $line->orcamento_id)
-            ->where('unidade_id', $line->unidade_id)
-            ->where('fonte_id', $line->fonte_id)
-            ->where(function ($q) use ($line) {
-                $q->whereNull('subunidade_id')
-                    ->orWhere('subunidade_id', $line->subunidade_id);
-            })
-            ->orderByRaw('CASE WHEN subunidade_id IS NOT NULL THEN 0 ELSE 1 END')
-            ->first();
-
-        if ($param) {
-            return $param->classificacao->value;
-        }
-
-        $raw = $line->natureza?->classificacao;
-        if (is_string($raw) && ($enum = ParametrizacaoClassificacao::tryFrom($raw))) {
-            return $enum->value;
-        }
-
-        return 'outros';
-    }
-
     public function render()
     {
         $unidadeId = auth()->user()->unidade_id;
         $orcamento = Orcamento::find($this->orcamentoId);
+        $resumo = app(EnvioResumoService::class);
 
         $params = collect();
         $preenchimentos = collect();
         $totalLiberado = 0;
         $totalPreenchido = 0;
         $rows = collect();
+        $rowsPorFundo = collect();
 
         if ($unidadeId) {
             $params = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
@@ -183,7 +150,7 @@ class EnviarOrcamento extends Component
             $preenchidoPorCls = [];
             $preenchidoPorClsFonte = [];
             foreach ($preenchimentos as $line) {
-                $cls = $this->classificacaoForLine($line);
+                $cls = $resumo->classificacaoDaLinha($line);
                 $preenchidoPorCls[$cls] = ($preenchidoPorCls[$cls] ?? 0) + ((int) $line->valor * 100);
                 $preenchidoPorClsFonte[$cls.'|'.$line->fonte_id] = ($preenchidoPorClsFonte[$cls.'|'.$line->fonte_id] ?? 0) + ((int) $line->valor * 100);
             }
@@ -234,6 +201,9 @@ class EnviarOrcamento extends Component
                     'fontes' => $fonteDetails,
                 ];
             });
+
+            // Detalhamento por fundo/subunidade (mesma lógica reusada na impressão).
+            $rowsPorFundo = $resumo->valoresPorFundo($this->orcamentoId, $unidadeId);
         }
 
         $envio = $unidadeId
@@ -247,6 +217,7 @@ class EnviarOrcamento extends Component
             'orcamento' => $orcamento,
             'unidade' => auth()->user()->unidade,
             'rows' => $rows,
+            'rowsPorFundo' => $rowsPorFundo,
             'totalLiberadoCentavos' => $totalLiberado,
             'totalPreenchidoCentavos' => $totalPreenchido,
             'envio' => $envio,

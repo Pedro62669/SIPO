@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\EnvioResumoImpressaoController;
 use App\Http\Controllers\LoaHistoricaImpressaoController;
 use App\Http\Controllers\LoaRecenteImpressaoController;
 use App\Models\Orcamento;
@@ -48,6 +49,7 @@ Route::middleware(['auth', 'verified', 'role:usuario'])->prefix('usuario')->name
     Route::view('loa/{orcamento}/preencher', 'usuario.loa.preencher')->name('loa.preencher');
     Route::view('loa/{orcamento}/metas-acoes', 'usuario.loa.metas-acoes')->name('loa.metas-acoes');
     Route::view('loa/{orcamento}/enviar', 'usuario.loa.enviar')->name('loa.enviar');
+    Route::get('loa/{orcamento}/imprimir-fundos', [EnvioResumoImpressaoController::class, 'usuario'])->name('loa.imprimir-fundos');
     Route::view('relatorios', 'usuario.relatorios')->name('relatorios');
     Route::view('loas-recentes', 'usuario.loas-recentes')->name('loas-recentes');
     Route::get('loas-recentes/imprimir', [LoaRecenteImpressaoController::class, 'usuario'])->name('loas-recentes.imprimir');
