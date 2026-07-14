@@ -328,6 +328,7 @@ Estas regras devem ser implementadas como **Services** e **Validation Rules**:
 
 ```
 /obras/dashboard        (painel consolidado de obras de todas as secretarias)
+/obras/cortes           (corte/aditivo das linhas de obras na LOA em elaboracao, restrito as naturezas de obras)
 /obras/imprimir         (impressao A4 paisagem; parametros: fonte=elaboracao|historica, orcamento_id, unidade_id, busca)
 ```
 

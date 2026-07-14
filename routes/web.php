@@ -65,6 +65,7 @@ Route::middleware(['auth', 'verified', 'role:usuario'])->prefix('usuario')->name
 // Rotas do setor de Obras (painel consolidado somente-leitura)
 Route::middleware(['auth', 'verified', 'role:obras'])->prefix('obras')->name('obras.')->group(function () {
     Route::view('dashboard', 'obras.dashboard')->name('dashboard');
+    Route::view('cortes', 'obras.cortes')->name('cortes');
     Route::get('imprimir', [ObrasImpressaoController::class, 'imprimir'])->name('imprimir');
 });
 
