@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             ClassificacaoSeeder::class,
             RoleSeeder::class,
             AdminUserSeeder::class,
+            ObrasUserSeeder::class,
         ]);
     }
 }

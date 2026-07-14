@@ -53,6 +53,11 @@ new class extends Component
                             Usuários
                         </x-nav-link>
                     @endrole
+                    @role('obras')
+                        <x-nav-link :href="route('obras.dashboard')" :active="request()->routeIs('obras.dashboard')" wire:navigate>
+                            Painel de Obras
+                        </x-nav-link>
+                    @endrole
                     @role('usuario')
                         <x-nav-link :href="route('usuario.dashboard')" :active="request()->routeIs('usuario.dashboard')" wire:navigate>
                             Painel
@@ -133,6 +138,11 @@ new class extends Component
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('admin.usuarios')" :active="request()->routeIs('admin.usuarios')" wire:navigate>
                     Usuários
+                </x-responsive-nav-link>
+            @endrole
+            @role('obras')
+                <x-responsive-nav-link :href="route('obras.dashboard')" :active="request()->routeIs('obras.dashboard')" wire:navigate>
+                    Painel de Obras
                 </x-responsive-nav-link>
             @endrole
             @role('usuario')

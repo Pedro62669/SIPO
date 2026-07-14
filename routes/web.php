@@ -3,6 +3,7 @@
 use App\Http\Controllers\EnvioResumoImpressaoController;
 use App\Http\Controllers\LoaHistoricaImpressaoController;
 use App\Http\Controllers\LoaRecenteImpressaoController;
+use App\Http\Controllers\ObrasImpressaoController;
 use App\Models\Orcamento;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', function () {
         if (auth()->user()->hasRole('admin')) {
             return redirect()->route('admin.dashboard');
+        }
+
+        if (auth()->user()->hasRole('obras')) {
+            return redirect()->route('obras.dashboard');
         }
 
         return redirect()->route('usuario.dashboard');
@@ -55,6 +60,12 @@ Route::middleware(['auth', 'verified', 'role:usuario'])->prefix('usuario')->name
     Route::get('loas-recentes/imprimir', [LoaRecenteImpressaoController::class, 'usuario'])->name('loas-recentes.imprimir');
     Route::view('loa-historica', 'usuario.loa-historica')->name('loa-historica');
     Route::get('loa-historica/imprimir', [LoaHistoricaImpressaoController::class, 'usuario'])->name('loa-historica.imprimir');
+});
+
+// Rotas do setor de Obras (painel consolidado somente-leitura)
+Route::middleware(['auth', 'verified', 'role:obras'])->prefix('obras')->name('obras.')->group(function () {
+    Route::view('dashboard', 'obras.dashboard')->name('dashboard');
+    Route::get('imprimir', [ObrasImpressaoController::class, 'imprimir'])->name('imprimir');
 });
 
 require __DIR__.'/auth.php';

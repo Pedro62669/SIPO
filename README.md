@@ -14,7 +14,7 @@ relatorios e impressoes.
 - **Importacao Excel**: Laravel Excel (`maatwebsite/excel`)
 - **PDF/Relatorios**: DomPDF (`barryvdh/laravel-dompdf`)
 - **Autenticacao**: Laravel Breeze
-- **Permissoes**: `spatie/laravel-permission` (roles `admin` / `usuario`)
+- **Permissoes**: `spatie/laravel-permission` (roles `admin` / `usuario` / `obras`)
 - **Auditoria**: `owen-it/laravel-auditing`
 - **Testes**: PHPUnit
 - **Servidor**: Apache
@@ -60,6 +60,7 @@ composer test        # ou: php artisan test
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
 | **Administrador** | Secretaria de Planejamento. Cria orcamentos, importa dados, parametriza, faz cortes, gera relatorios globais |
 | **Usuario**       | Secretarias municipais. Preenche LOA, gerencia metas/acoes, envia orcamento, gera relatorios da sua unidade  |
+| **Obras**         | Setor de Obras. Painel somente-leitura das obras de TODAS as secretarias (naturezas 4.4.x.51 / 4.4.x.61), na LOA em elaboracao e nas LOAs historicas, com filtros e impressao |
 
 
 ---
@@ -155,7 +156,7 @@ erDiagram
 
 **Despesa Importada** (formato da ESTRUTURA DAS DESPESAS.xlsx)
 
-- `despesas_importadas`: id, orcamento_id, ano, numero_despesa, natureza_id, fonte_id, unidade_id, subunidade_id, programa_id, acao_id, valor_inicial, empenhado, liquidado
+- `despesas_importadas`: id, orcamento_id, ano, numero_despesa, natureza_id, fonte_id, unidade_id, subunidade_id, programa_id, acao_id, valor_inicial, total_creditos_adicionais, reducao_creditos, dotacao_atualizada, empenhado, liquidado, pago, total_pago, saldo_a_liquidar, saldo_disponivel
 
 **Parametrizacao**
 
@@ -194,6 +195,7 @@ app/
       EnvioResumoImpressaoController.php
       LoaRecenteImpressaoController.php
       LoaHistoricaImpressaoController.php
+      ObrasImpressaoController.php
     Middleware/                   -- ex.: garantia de orcamento editavel (orcamento.editavel)
   Livewire/
     Admin/
@@ -213,6 +215,8 @@ app/
       EnviarOrcamento.php
       LoasRecentes.php
       ConsultarLoasHistoricas.php
+    Obras/
+      PainelObras.php              -- painel consolidado de obras (todas as secretarias)
     Concerns/EnforceLoaEditavel.php
     Forms/LoginForm.php
     Actions/Logout.php
@@ -224,6 +228,7 @@ app/
     NaturezaClassificacaoService.php
     EnvioResumoService.php
     FonteVisibilidadeService.php
+    ObrasConsultaService.php        -- consultas do painel de obras (elaboracao + historicas)
   Imports/                        -- Classes maatwebsite/excel (ReceitaImport, DespesaImport)
   Support/                        -- Helpers e validadores (ex.: ImportacaoDadoValidator)
 ```
@@ -317,6 +322,13 @@ Estas regras devem ser implementadas como **Services** e **Validation Rules**:
 /usuario/relatorios
 /usuario/loas-recentes  +  /usuario/loas-recentes/imprimir
 /usuario/loa-historica  +  /usuario/loa-historica/imprimir
+```
+
+**Obras** (`role:obras`, prefixo `/obras`)
+
+```
+/obras/dashboard        (painel consolidado de obras de todas as secretarias)
+/obras/imprimir         (impressao A4 paisagem; parametros: fonte=elaboracao|historica, orcamento_id, unidade_id, busca)
 ```
 
 Autenticacao (`/login`, etc.) fornecida pelo Laravel Breeze em `routes/auth.php`.
