@@ -28,11 +28,18 @@ class LoaHistoricaConsultaService
             $query->where('unidade_id', $unidadeId);
         }
 
-        if ($busca !== '') {
-            $query->where(function ($q) use ($busca) {
-                $q->whereHas('acao', fn ($s) => $s->where('descricao', 'like', "%{$busca}%"))
-                    ->orWhereHas('natureza', fn ($s) => $s->where('descricao', 'like', "%{$busca}%"))
-                    ->orWhereHas('programa', fn ($s) => $s->where('descricao', 'like', "%{$busca}%"));
+        // Busca refinada: cada termo (separado por espaço) precisa casar em algum
+        // campo (código, descrição ou nº da ficha); vários termos combinam por E.
+        foreach (preg_split('/\s+/', trim($busca), -1, PREG_SPLIT_NO_EMPTY) as $termo) {
+            $like = '%'.$termo.'%';
+            $query->where(function ($q) use ($like) {
+                $q->where('numero_despesa', 'like', $like)
+                    ->orWhereHas('acao', fn ($s) => $s->where('descricao', 'like', $like)->orWhere('codigo', 'like', $like))
+                    ->orWhereHas('natureza', fn ($s) => $s->where('descricao', 'like', $like)->orWhere('codigo', 'like', $like))
+                    ->orWhereHas('programa', fn ($s) => $s->where('descricao', 'like', $like)->orWhere('codigo', 'like', $like))
+                    ->orWhereHas('fonte', fn ($s) => $s->where('descricao', 'like', $like)->orWhere('codigo', 'like', $like))
+                    ->orWhereHas('unidade', fn ($s) => $s->where('descricao', 'like', $like)->orWhere('codigo', 'like', $like))
+                    ->orWhereHas('subunidade', fn ($s) => $s->where('descricao', 'like', $like)->orWhere('codigo', 'like', $like));
             });
         }
 
@@ -101,6 +108,16 @@ class LoaHistoricaConsultaService
     public static function saldoDotacaoCentavos(object $despesa): int
     {
         return (int) ($despesa->saldo_dotacao ?: ($despesa->valor_inicial - $despesa->empenhado));
+    }
+
+    public static function totalPagoCentavos(object $despesa): int
+    {
+        return (int) ($despesa->total_pago ?: $despesa->pago);
+    }
+
+    public static function saldoALiquidarCentavos(object $despesa): int
+    {
+        return (int) ($despesa->saldo_a_liquidar ?: ($despesa->empenhado - $despesa->liquidado));
     }
 
     public static function formatarReais(int $centavos): string

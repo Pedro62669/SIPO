@@ -143,23 +143,27 @@
                         <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Subunidade</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Programa</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Ação</th>
+                        <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Ficha</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Natureza</th>
                         <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Fonte</th>
                         <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Dot. Inicial</th>
-                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Créditos Adicionais</th>
-                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Redução Créditos</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Total Créd. Adicionais</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Redução de Créditos</th>
                         <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Dot. Atualizada</th>
                         <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Empenhado</th>
                         <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Liquidado</th>
-                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Pago</th>
-                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Saldo Dotação</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Total Pago</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Saldo a Liquidar</th>
+                        <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Saldo Disponível</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($despesas as $d)
                         @php
-                            $saldoLinha = $d->saldo_dotacao ?: ($d->valor_inicial - $d->empenhado);
                             $creditosAdicionais = $d->total_creditos_adicionais ?: ($d->credito_suplementar + $d->credito_especial);
+                            $totalPago = $d->total_pago ?: $d->pago;
+                            $saldoALiquidar = $d->saldo_a_liquidar ?: ($d->empenhado - $d->liquidado);
+                            $saldoDisponivel = $d->saldo_disponivel;
                         @endphp
                         <tr class="{{ $loop->even ? 'bg-gray-200' : 'bg-white' }} hover:bg-blue-100 cursor-pointer" onclick="this.classList.toggle('row-selected')">
                             <td class="px-3 py-1.5 text-gray-600">{{ $d->subunidade?->rotulo }}</td>
@@ -168,7 +172,8 @@
                                 <span class="font-mono text-gray-400">{{ $d->acao?->codigo }}</span>
                                 {{ $d->acao?->descricao }}
                             </td>
-                            <td class="px-3 py-1.5 font-mono text-gray-600">{{ $d->natureza?->codigo }}</td>
+                            <td class="px-3 py-1.5 font-mono text-gray-600">{{ $d->numero_despesa }}</td>
+                            <td class="px-3 py-1.5 font-mono text-gray-600" title="{{ $d->natureza?->descricao }}">{{ $d->natureza?->codigo }}</td>
                             <td class="px-3 py-1.5 font-mono text-gray-600">{{ $d->fonte?->codigo }}</td>
                             <td class="px-3 py-1.5 text-right text-gray-700">{{ number_format($d->valor_inicial / 100, 2, ',', '.') }}</td>
                             <td class="px-3 py-1.5 text-right text-purple-700">{{ number_format($creditosAdicionais / 100, 2, ',', '.') }}</td>
@@ -176,14 +181,15 @@
                             <td class="px-3 py-1.5 text-right text-indigo-700">{{ number_format($d->dotacao_atualizada / 100, 2, ',', '.') }}</td>
                             <td class="px-3 py-1.5 text-right text-blue-700">{{ number_format($d->empenhado / 100, 2, ',', '.') }}</td>
                             <td class="px-3 py-1.5 text-right text-green-700">{{ number_format($d->liquidado / 100, 2, ',', '.') }}</td>
-                            <td class="px-3 py-1.5 text-right text-teal-700">{{ number_format($d->pago / 100, 2, ',', '.') }}</td>
-                            <td class="px-3 py-1.5 text-right font-medium {{ $saldoLinha >= 0 ? 'text-gray-700' : 'text-red-600' }}">
-                                {{ number_format($saldoLinha / 100, 2, ',', '.') }}
+                            <td class="px-3 py-1.5 text-right text-teal-800 font-medium">{{ number_format($totalPago / 100, 2, ',', '.') }}</td>
+                            <td class="px-3 py-1.5 text-right text-gray-700">{{ number_format($saldoALiquidar / 100, 2, ',', '.') }}</td>
+                            <td class="px-3 py-1.5 text-right font-medium {{ $saldoDisponivel >= 0 ? 'text-gray-700' : 'text-red-600' }}">
+                                {{ number_format($saldoDisponivel / 100, 2, ',', '.') }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="13" class="px-3 py-8 text-center text-gray-400 text-sm">Nenhum registro encontrado.</td>
+                            <td colspan="15" class="px-3 py-8 text-center text-gray-400 text-sm">Nenhum registro encontrado.</td>
                         </tr>
                     @endforelse
                 </tbody>

@@ -121,7 +121,8 @@
         .table-wrap {
             width: 100%;
             max-width: 100%;
-            overflow: hidden;
+            /* Sem overflow:hidden — ele recortava a borda direita da última coluna na impressão. */
+            overflow: visible;
         }
 
         table.table-despesas {
@@ -129,6 +130,8 @@
             max-width: 100%;
             table-layout: fixed;
             border-collapse: collapse;
+            /* Borda externa explícita garante o contorno (inclusive o lado direito) no PDF. */
+            border: 1px solid var(--border);
             font-size: 8pt;
             line-height: 1.2;
         }
@@ -147,21 +150,33 @@
             overflow-wrap: break-word;
         }
 
+        /* Todos os nomes de coluna usam o mesmo tamanho e podem quebrar linha
+           (nomes longos como "Saldo a Liquidar" não saem cortados). */
         table.table-despesas th {
             background: var(--head);
             font-size: 6.5pt;
             text-transform: uppercase;
             text-align: left;
             line-height: 1.1;
+            white-space: normal;
+            word-break: break-word;
         }
 
         table.table-despesas th.num,
         table.table-despesas td.num {
             text-align: right;
             font-variant-numeric: tabular-nums;
+            padding: 2px 2px;
+        }
+
+        table.table-despesas th.num {
+            white-space: normal;
+        }
+
+        /* Apenas os valores (dados) mantêm corpo maior e sem quebra. */
+        table.table-despesas td.num {
             white-space: nowrap;
             font-size: 8pt;
-            padding: 2px 2px;
         }
 
         table.table-despesas .col-natureza {
@@ -308,43 +323,29 @@
     </table>
 @endif
 
-@if ($parametrizacoes->isNotEmpty())
-    <p class="section-title">Parametrização importada</p>
-    <table class="totais-linha" style="max-width: 420px;">
-        <tr>
-            <td>
-                <span class="label">Total liberado</span>
-                <span class="value">R$ {{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) ($paramTotais['total_liberado'] ?? 0)) }}</span>
-            </td>
-            <td>
-                <span class="label">Saldo vs. Empenhado</span>
-                <span class="value">R$ {{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) ($paramTotais['saldo_vs_empenhado'] ?? 0)) }}</span>
-            </td>
-        </tr>
-    </table>
-@endif
-
 <p class="section-title">Despesas</p>
 
 <div class="table-wrap">
 <table class="table-despesas">
     <colgroup>
         @if ($mostrarSecretaria)
-            <col style="width: 8%;">
+            <col style="width: 7%;">
         @endif
-        <col style="width: {{ $mostrarSecretaria ? '8' : '9' }}%;">
+        <col style="width: 7%;">
+        <col style="width: 8%;">
+        <col style="width: {{ $mostrarSecretaria ? '9' : '11' }}%;">
+        <col style="width: 3%;">
         <col style="width: {{ $mostrarSecretaria ? '7' : '8' }}%;">
-        <col style="width: {{ $mostrarSecretaria ? '10' : '11' }}%;">
-        <col style="width: {{ $mostrarSecretaria ? '10' : '11' }}%;">
         <col style="width: 4%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
-        <col style="width: 7.5%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
+        <col style="width: 6%;">
     </colgroup>
     <thead>
         <tr>
@@ -354,6 +355,7 @@
             <th>Subunidade</th>
             <th>Programa</th>
             <th>Ação</th>
+            <th>Ficha</th>
             <th>Natureza</th>
             <th class="num">Fonte</th>
             <th class="num">Dot. Inicial</th>
@@ -362,8 +364,9 @@
             <th class="num">Dot. Atual.</th>
             <th class="num">Empenhado</th>
             <th class="num">Liquidado</th>
-            <th class="num">Pago</th>
-            <th class="num">Saldo Dot.</th>
+            <th class="num">Total Pago</th>
+            <th class="num">Saldo a Liquidar</th>
+            <th class="num">Saldo Disp.</th>
         </tr>
     </thead>
     <tbody>
@@ -375,6 +378,7 @@
                 <td>{{ $d->subunidade?->rotulo }}</td>
                 <td>{{ $d->programa?->descricao }}</td>
                 <td>{{ $d->acao?->codigo }} {{ $d->acao?->descricao }}</td>
+                <td>{{ $d->numero_despesa }}</td>
                 <td class="col-natureza">{{ $d->natureza?->codigo }}</td>
                 <td class="num">{{ $d->fonte?->codigo }}</td>
                 <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) $d->valor_inicial) }}</td>
@@ -383,12 +387,13 @@
                 <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) $d->dotacao_atualizada) }}</td>
                 <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) $d->empenhado) }}</td>
                 <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) $d->liquidado) }}</td>
-                <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) $d->pago) }}</td>
-                <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais(\App\Services\LoaHistoricaConsultaService::saldoDotacaoCentavos($d)) }}</td>
+                <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais(\App\Services\LoaHistoricaConsultaService::totalPagoCentavos($d)) }}</td>
+                <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais(\App\Services\LoaHistoricaConsultaService::saldoALiquidarCentavos($d)) }}</td>
+                <td class="num">{{ \App\Services\LoaHistoricaConsultaService::formatarReais((int) $d->saldo_disponivel) }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="{{ $mostrarSecretaria ? 14 : 13 }}" style="text-align:center;padding:16px;color:#9ca3af;">
+                <td colspan="{{ $mostrarSecretaria ? 16 : 15 }}" style="text-align:center;padding:16px;color:#9ca3af;">
                     Nenhum registro para os filtros selecionados.
                 </td>
             </tr>

@@ -30,6 +30,7 @@ class DespesaImportada extends Model implements AuditableContract
             'reducao_creditos' => 'integer',
             'dotacao_atualizada' => 'integer',
             'pago' => 'integer',
+            'total_pago' => 'integer',
             'saldo_a_liquidar' => 'integer',
             'saldo_a_pagar' => 'integer',
             'saldo_dotacao' => 'integer',

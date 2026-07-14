@@ -160,6 +160,7 @@ class ImportacaoService
                     'reducao_creditos' => $row['reducao_creditos'] ?? 0,
                     'dotacao_atualizada' => $row['dotacao_atualizada'] ?? 0,
                     'pago' => $row['pago'] ?? 0,
+                    'total_pago' => $row['total_pago'] ?? 0,
                     'saldo_a_liquidar' => $row['saldo_a_liquidar'] ?? 0,
                     'saldo_a_pagar' => $row['saldo_a_pagar'] ?? 0,
                     'saldo_dotacao' => $row['saldo_dotacao'] ?? 0,

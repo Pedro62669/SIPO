@@ -4,8 +4,8 @@ namespace App\Livewire\Admin;
 
 use App\Models\DespesaImportada;
 use App\Models\Orcamento;
-use App\Models\ParametrizacaoSecretaria;
 use App\Models\Unidade;
+use App\Services\LoaHistoricaConsultaService;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -67,7 +67,7 @@ class ConsultarLoas extends Component
         $this->resetPage();
     }
 
-    public function render()
+    public function render(LoaHistoricaConsultaService $consulta)
     {
         $orcamentosHistoricos = Orcamento::where('is_historico', true)
             ->orderByDesc('ano')
@@ -79,29 +79,12 @@ class ConsultarLoas extends Component
                 ->get()
             : collect();
 
-        $query = DespesaImportada::query()
-            ->with(['unidade', 'subunidade', 'programa', 'acao', 'natureza', 'fonte']);
+        // Mesma consulta (com busca refinada) usada na impressão — mantém tela e PDF idênticos.
+        $query = $this->orcamento_id
+            ? $consulta->despesasQuery($this->orcamento_id, $this->unidade_id, $this->busca)
+            : DespesaImportada::query()->whereRaw('1 = 0');
 
-        if ($this->orcamento_id) {
-            $query->where('orcamento_id', $this->orcamento_id);
-        } else {
-            $query->whereRaw('1 = 0');
-        }
-
-        if ($this->unidade_id) {
-            $query->where('unidade_id', $this->unidade_id);
-        }
-
-        if ($this->busca !== '') {
-            $busca = $this->busca;
-            $query->where(function ($q) use ($busca) {
-                $q->whereHas('acao', fn ($s) => $s->where('descricao', 'like', "%{$busca}%"))
-                    ->orWhereHas('natureza', fn ($s) => $s->where('descricao', 'like', "%{$busca}%"))
-                    ->orWhereHas('programa', fn ($s) => $s->where('descricao', 'like', "%{$busca}%"));
-            });
-        }
-
-        $totais = (clone $query)->selectRaw(
+        $totais = (clone $query)->reorder()->selectRaw(
             'SUM(valor_inicial) as total_inicial, '.
             'SUM(empenhado) as total_empenhado, '.
             'SUM(liquidado) as total_liquidado, '.
@@ -110,40 +93,6 @@ class ConsultarLoas extends Component
             'SUM(saldo_dotacao) as total_saldo_dotacao'
         )->first();
 
-        $paramQuery = ParametrizacaoSecretaria::query()
-            ->with(['unidade', 'subunidade', 'fonte']);
-
-        if ($this->orcamento_id) {
-            $paramQuery->where('orcamento_id', $this->orcamento_id);
-        } else {
-            $paramQuery->whereRaw('1 = 0');
-        }
-
-        if ($this->unidade_id) {
-            $paramQuery->where('unidade_id', $this->unidade_id);
-        }
-
-        $parametrizacoes = $paramQuery
-            ->orderBy('unidade_id')
-            ->orderBy('subunidade_id')
-            ->get();
-
-        $temParametrizacao = $parametrizacoes->isNotEmpty();
-        $totalLiberadoParametrizado = (int) $parametrizacoes->sum('valor_liberado');
-        $totalLiberado = $temParametrizacao
-            ? $totalLiberadoParametrizado
-            : (int) ($totais->total_dotacao_atualizada ?? 0);
-
-        $saldoDisponivel = (int) ($totais->total_saldo_dotacao
-            ?? (($totais->total_dotacao_atualizada ?? 0) - ($totais->total_empenhado ?? 0)));
-
-        $paramTotais = [
-            'total_liberado' => $totalLiberado,
-            'saldo_vs_empenhado' => $temParametrizacao
-                ? $totalLiberadoParametrizado - (int) ($totais->total_empenhado ?? 0)
-                : $saldoDisponivel,
-        ];
-
         $despesas = $query->orderBy('unidade_id')->orderBy('subunidade_id')->orderBy('acao_id')->paginate(50);
 
         return view('livewire.admin.consultar-loas', [
@@ -151,8 +100,6 @@ class ConsultarLoas extends Component
             'unidades' => $unidades,
             'despesas' => $despesas,
             'totais' => $totais,
-            'parametrizacoes' => $parametrizacoes,
-            'paramTotais' => $paramTotais,
         ]);
     }
 }

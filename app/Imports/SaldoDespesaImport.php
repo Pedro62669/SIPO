@@ -7,6 +7,28 @@ use Maatwebsite\Excel\Concerns\ToCollection;
 
 class SaldoDespesaImport implements ToCollection
 {
+    /**
+     * Mapa número-da-coluna → campo, conforme a numeração oficial da planilha de
+     * saldos ("1.Dotação Inicial", "5.Total…", "15.Total Pago", …). Mapear pelo
+     * número é autoritativo e evita colisões de substring (ex.: "5.total" dentro
+     * de "15.total"). Colunas sem número caem nas regras por palavra-chave.
+     */
+    private const CAMPO_POR_NUMERO = [
+        1 => 'valor_inicial',
+        5 => 'total_creditos_adicionais',
+        6 => 'reducao_creditos',
+        9 => 'dotacao_atualizada',
+        10 => 'empenhado',
+        12 => 'liquidado',
+        13 => 'retido',
+        14 => 'pago',
+        15 => 'total_pago',
+        16 => 'saldo_a_liquidar',
+        17 => 'saldo_a_pagar',
+        20 => 'saldo_dotacao',
+        21 => 'saldo_disponivel',
+    ];
+
     public Collection $importedRows;
 
     public function __construct()
@@ -41,16 +63,28 @@ class SaldoDespesaImport implements ToCollection
                 $headerIdx = $idx;
 
                 foreach ($vals as $i => $val) {
+                    // 1) Cabeçalho numerado ("5.Total…", "15.Total Pago"): mapeia pelo
+                    // número da coluna. Autoritativo — evita colisões de substring.
+                    if (preg_match('/^\s*(\d{1,2})\s*[.)\-]/u', $val, $m)) {
+                        $campo = self::CAMPO_POR_NUMERO[(int) $m[1]] ?? null;
+                        if ($campo !== null) {
+                            if (! isset($colMap[$campo])) {
+                                $colMap[$campo] = $i;
+                            }
+
+                            continue;
+                        }
+                        // Número fora da tabela (ex.: 2.Suplementar): segue nas regras abaixo.
+                    }
+
+                    // 2) Regras por palavra-chave (planilhas sem numeração / colunas sem número).
                     if (! isset($colMap['numero_despesa']) && (str_contains($val, 'despesa') || $val === 'nr')) {
                         $colMap['numero_despesa'] = $i;
                         continue;
                     }
 
-                    if (
-                        ! isset($colMap['valor_inicial']) &&
-                        (str_contains($val, 'dotação inicial') || str_contains($val, 'dotacao inicial') ||
-                            str_contains($val, '1.dotação') || str_contains($val, '1.dotacao'))
-                    ) {
+                    if (! isset($colMap['valor_inicial']) &&
+                        (str_contains($val, 'dotação inicial') || str_contains($val, 'dotacao inicial'))) {
                         $colMap['valor_inicial'] = $i;
                         continue;
                     }
@@ -65,26 +99,21 @@ class SaldoDespesaImport implements ToCollection
                         continue;
                     }
 
-                    if (
-                        ! isset($colMap['total_creditos_adicionais']) &&
+                    if (! isset($colMap['total_creditos_adicionais']) &&
                         (str_contains($val, 'total dos créditos adicionais') ||
-                            str_contains($val, 'total dos creditos adicionais') ||
-                            str_contains($val, '5.total'))
-                    ) {
+                            str_contains($val, 'total dos creditos adicionais'))) {
                         $colMap['total_creditos_adicionais'] = $i;
                         continue;
                     }
 
-                    if (! isset($colMap['reducao_creditos']) && str_contains($val, 'redução') || (! isset($colMap['reducao_creditos']) && str_contains($val, 'reducao'))) {
+                    if (! isset($colMap['reducao_creditos']) &&
+                        (str_contains($val, 'redução') || str_contains($val, 'reducao'))) {
                         $colMap['reducao_creditos'] = $i;
                         continue;
                     }
 
-                    if (
-                        ! isset($colMap['dotacao_atualizada']) &&
-                        (str_contains($val, 'dotação atualizada') || str_contains($val, 'dotacao atualizada') ||
-                            str_contains($val, '9.dotação') || str_contains($val, '9.dotacao'))
-                    ) {
+                    if (! isset($colMap['dotacao_atualizada']) &&
+                        (str_contains($val, 'dotação atualizada') || str_contains($val, 'dotacao atualizada'))) {
                         $colMap['dotacao_atualizada'] = $i;
                         continue;
                     }
@@ -93,17 +122,14 @@ class SaldoDespesaImport implements ToCollection
                         $colMap['empenhado'] = $i;
                         continue;
                     }
-                    if (! isset($colMap['empenhado']) && str_contains($val, '10.empenhado')) {
-                        $colMap['empenhado'] = $i;
-                        continue;
-                    }
 
                     if (! isset($colMap['liquidado']) && str_contains($val, 'liquidado') && str_contains($val, 'líquido')) {
                         $colMap['liquidado'] = $i;
                         continue;
                     }
-                    if (! isset($colMap['liquidado']) && str_contains($val, '12.liquidado')) {
-                        $colMap['liquidado'] = $i;
+
+                    if (! isset($colMap['retido']) && str_contains($val, 'retido') && str_contains($val, 'líquido')) {
+                        $colMap['retido'] = $i;
                         continue;
                     }
 
@@ -111,32 +137,30 @@ class SaldoDespesaImport implements ToCollection
                         $colMap['pago'] = $i;
                         continue;
                     }
-                    if (! isset($colMap['pago']) && str_contains($val, '14.pago')) {
-                        $colMap['pago'] = $i;
-                        continue;
-                    }
 
-                    if (! isset($colMap['total_pago']) && str_contains($val, 'total pago') || (! isset($colMap['total_pago']) && str_contains($val, '15.total'))) {
+                    if (! isset($colMap['total_pago']) && str_contains($val, 'total pago')) {
                         $colMap['total_pago'] = $i;
                         continue;
                     }
 
-                    if (! isset($colMap['saldo_a_liquidar']) && str_contains($val, 'saldo a liquidar') || (! isset($colMap['saldo_a_liquidar']) && str_contains($val, '16.saldo'))) {
+                    if (! isset($colMap['saldo_a_liquidar']) && str_contains($val, 'saldo a liquidar')) {
                         $colMap['saldo_a_liquidar'] = $i;
                         continue;
                     }
 
-                    if (! isset($colMap['saldo_a_pagar']) && str_contains($val, 'saldo a pagar') || (! isset($colMap['saldo_a_pagar']) && str_contains($val, '17.saldo'))) {
+                    if (! isset($colMap['saldo_a_pagar']) && str_contains($val, 'saldo a pagar')) {
                         $colMap['saldo_a_pagar'] = $i;
                         continue;
                     }
 
-                    if (! isset($colMap['saldo_dotacao']) && (str_contains($val, 'saldo da dotação') || str_contains($val, 'saldo da dotacao') || str_contains($val, '20.saldo'))) {
+                    if (! isset($colMap['saldo_dotacao']) &&
+                        (str_contains($val, 'saldo da dotação') || str_contains($val, 'saldo da dotacao'))) {
                         $colMap['saldo_dotacao'] = $i;
                         continue;
                     }
 
-                    if (! isset($colMap['saldo_disponivel']) && (str_contains($val, 'saldo disponível') || str_contains($val, 'saldo disponivel') || str_contains($val, '21.saldo'))) {
+                    if (! isset($colMap['saldo_disponivel']) &&
+                        (str_contains($val, 'saldo disponível') || str_contains($val, 'saldo disponivel'))) {
                         $colMap['saldo_disponivel'] = $i;
                         continue;
                     }
@@ -202,6 +226,9 @@ class SaldoDespesaImport implements ToCollection
                 'reducao_creditos' => $this->colVal($v, $colMap, 'reducao_creditos'),
                 'dotacao_atualizada' => $this->colVal($v, $colMap, 'dotacao_atualizada'),
                 'pago' => $this->colVal($v, $colMap, 'pago'),
+                // 15.Total Pago (13 + 14); se a coluna não existir, calcula retido + pago
+                'total_pago' => $this->colVal($v, $colMap, 'total_pago')
+                    ?: ($this->colVal($v, $colMap, 'retido') + $this->colVal($v, $colMap, 'pago')),
                 'saldo_a_liquidar' => $this->colVal($v, $colMap, 'saldo_a_liquidar'),
                 'saldo_a_pagar' => $this->colVal($v, $colMap, 'saldo_a_pagar'),
                 'saldo_dotacao' => $this->colVal($v, $colMap, 'saldo_dotacao'),
