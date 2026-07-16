@@ -46,7 +46,16 @@
             </div>
         </div>
         @if ($orcamento_id)
-            <div class="mt-4 flex justify-end">
+            <div class="mt-4 flex flex-wrap justify-end gap-2">
+                @if ($podeEditar)
+                    <button type="button" wire:click="openCreateModal"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-brand-primary rounded-md hover:bg-brand-primary-dark">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                        Adicionar obra
+                    </button>
+                @endif
                 <a href="{{ route('obras.imprimir', array_filter([
                     'fonte' => $fonte,
                     'orcamento_id' => $orcamento_id,
@@ -140,6 +149,9 @@
                             <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Natureza</th>
                             <th class="px-3 py-2 text-left font-medium text-gray-500 uppercase">Fonte</th>
                             <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Valor planejado</th>
+                            @if ($podeEditar)
+                                <th class="px-3 py-2 text-right font-medium text-gray-500 uppercase">Ações</th>
+                            @endif
                         @endif
                     </tr>
                 </thead>
@@ -186,11 +198,25 @@
                                 <td class="px-3 py-1.5 font-mono text-gray-600" title="{{ $o->natureza?->descricao }}">{{ $o->natureza?->codigo }}</td>
                                 <td class="px-3 py-1.5 font-mono text-gray-600">{{ $o->fonte?->codigo }}</td>
                                 <td class="px-3 py-1.5 text-right text-indigo-700 font-medium">{{ number_format($o->valor, 2, ',', '.') }}</td>
+                                @if ($podeEditar)
+                                    <td class="px-3 py-1.5 text-right whitespace-nowrap">
+                                        <button type="button" wire:click="openEditModal({{ $o->id }})"
+                                            class="text-indigo-600 hover:text-indigo-800 font-medium text-xs mr-2">
+                                            Editar
+                                        </button>
+                                        <button type="button"
+                                            wire:click="excluirObra({{ $o->id }})"
+                                            wire:confirm="Remover esta obra da LOA? Esta ação não pode ser desfeita."
+                                            class="text-red-600 hover:text-red-800 font-medium text-xs">
+                                            Remover
+                                        </button>
+                                    </td>
+                                @endif
                             @endif
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $historico ? 16 : 6 }}" class="px-3 py-8 text-center text-gray-400 text-sm">
+                            <td colspan="{{ $historico ? 16 : ($podeEditar ? 7 : 6) }}" class="px-3 py-8 text-center text-gray-400 text-sm">
                                 Nenhuma obra encontrada para este orçamento.
                             </td>
                         </tr>
@@ -201,6 +227,143 @@
 
         <div class="mt-4">
             {{ $obras->links() }}
+        </div>
+    @endif
+
+    @if ($showFormModal)
+        <div class="fixed inset-0 z-50 overflow-y-auto" aria-modal="true">
+            <div class="fixed inset-0 bg-gray-500/75" wire:click="closeFormModal"></div>
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="relative bg-white rounded-lg shadow-xl max-w-lg w-full p-6" @click.stop>
+                    <h4 class="text-lg font-semibold text-gray-900 mb-1">
+                        {{ $editandoId ? 'Editar obra na LOA' : 'Adicionar obra na LOA' }}
+                    </h4>
+                    <p class="text-xs text-gray-500 mb-4">
+                        Natureza restrita a obras/instalações e aquisição de imóveis (4.4.x.51 / 4.4.x.61).
+                    </p>
+                    <form wire:submit="salvarObra" class="space-y-4">
+                        @if (! $editandoId)
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700">Secretaria</label>
+                                    <select wire:model.live="formUnidadeId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                        <option value="">Selecione...</option>
+                                        @foreach ($formUnidades as $u)
+                                            <option value="{{ $u->id }}">{{ $u->codigo }} — {{ $u->descricao }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('formUnidadeId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700">Subunidade / Fundo</label>
+                                    <select wire:model.live="formSubunidadeId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm" @disabled(!$formUnidadeId)>
+                                        <option value="">— Nível da secretaria (sem subunidade)</option>
+                                        @foreach ($formSubunidades as $sub)
+                                            <option value="{{ $sub->id }}">{{ $sub->rotulo }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('formSubunidadeId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="inline-flex items-center gap-2 text-sm text-gray-700 mb-2">
+                                    <input type="checkbox" wire:model.live="formCriarAcao" class="rounded border-gray-300 text-indigo-600">
+                                    Criar nova ação (Projeto)
+                                </label>
+                                @if ($formCriarAcao)
+                                    <input type="text" wire:model="formNovaAcaoNome"
+                                        placeholder="Nome da obra / projeto"
+                                        class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                    @error('formNovaAcaoNome') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                @else
+                                    <select wire:model="formAcaoId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm" @disabled(!$formUnidadeId)>
+                                        <option value="">Selecione a ação...</option>
+                                        @foreach ($formAcoes as $a)
+                                            <option value="{{ $a->id }}">{{ $a->acaoOriginal?->codigo ? $a->acaoOriginal->codigo.' — ' : '' }}{{ $a->nome }}</option>
+                                        @endforeach
+                                    </select>
+                                    @if ($formUnidadeId && $formAcoes->isEmpty())
+                                        <p class="mt-1 text-xs text-amber-600">Nenhuma ação nesta unidade/subunidade. Marque “Criar nova ação”.</p>
+                                    @endif
+                                    @error('formAcaoId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                @endif
+                            </div>
+                        @endif
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Natureza (obras)</label>
+                                <select wire:model="formNaturezaId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                    <option value="">Selecione...</option>
+                                    @foreach ($formNaturezas as $n)
+                                        <option value="{{ $n->id }}">{{ $n->codigo }}{{ $n->descricao ? ' — '.\Illuminate\Support\Str::limit($n->descricao, 35) : '' }}</option>
+                                    @endforeach
+                                </select>
+                                @error('formNaturezaId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Fonte (1708)</label>
+                                <select wire:model="formFonteId" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                    @forelse ($formFontes as $f)
+                                        <option value="{{ $f->id }}">{{ $f->codigo }} — {{ \Illuminate\Support\Str::limit($f->descricao ?? '', 40) }}</option>
+                                    @empty
+                                        <option value="">Fonte 1708 não cadastrada</option>
+                                    @endforelse
+                                </select>
+                                @error('formFonteId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Valor (R$)</label>
+                                <input type="text" inputmode="numeric"
+                                    wire:key="obra-valor-{{ $editandoId ?? 'novo' }}"
+                                    x-data="{
+                                        display: '',
+                                        format(centavos) {
+                                            const amount = Number(centavos || 0) / 100;
+                                            return amount > 0
+                                                ? amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                                                : '';
+                                        },
+                                        update(value) {
+                                            // Digitos = centavos (evita os zeros de ',00' entrarem no valor).
+                                            const digits = String(value).replace(/\D/g, '').slice(0, 14);
+                                            const centavos = digits ? parseInt(digits, 10) : 0;
+                                            this.display = this.format(centavos);
+                                            // LOA guarda reais inteiros.
+                                            $wire.set('formValor', Math.floor(centavos / 100), false);
+                                        },
+                                    }"
+                                    x-init="display = format(($wire.formValor || 0) * 100)"
+                                    x-model="display"
+                                    x-on:input="update($event.target.value)"
+                                    placeholder="R$ 0,00"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                @error('formValor') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700">Detalhamento (opcional)</label>
+                                <input type="text" wire:model="formDetalhamento" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm text-sm">
+                                @error('formDetalhamento') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" wire:click="closeFormModal"
+                                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">
+                                Cancelar
+                            </button>
+                            <button type="submit"
+                                class="px-4 py-2 text-sm font-medium text-white bg-brand-primary rounded-md hover:bg-brand-primary-dark">
+                                {{ $editandoId ? 'Salvar alterações' : 'Adicionar obra' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     @endif
 </div>
