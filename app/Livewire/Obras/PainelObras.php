@@ -455,8 +455,9 @@ class PainelObras extends Component
             : collect();
 
         // Saldo da fonte de obras (1708): receita prevista − o que já foi alocado
-        // na LOA (toda a fonte). Mostra quanto ainda há de dinheiro na fonte.
-        $saldoFonte = $this->orcamento_id
+        // na LOA (toda a fonte). Só se aplica à LOA em elaboração — LOAs históricas
+        // importadas não têm receita/preenchimento, então o card não é exibido.
+        $saldoFonte = ($this->orcamento_id && ! $historico)
             ? $obras->saldoFonte($this->orcamento_id, self::FONTE_OBRAS_CODIGO)
             : null;
 
