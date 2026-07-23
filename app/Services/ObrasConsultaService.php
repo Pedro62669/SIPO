@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DespesaImportada;
+use App\Models\FonteRecurso;
 use App\Models\LoaPreenchimento;
 use App\Models\Natureza;
 use App\Models\Orcamento;
@@ -156,6 +157,38 @@ class ObrasConsultaService
         $termos = preg_split('/\s+/', trim($busca), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         return array_map(fn ($t) => '%'.$t.'%', $termos);
+    }
+
+    /**
+     * Saldo de uma fonte no orçamento: receita prevista − o que já foi alocado
+     * (preenchido) na LOA para a fonte, somando TODA a fonte (todas as naturezas)
+     * — mesma definição de `saldo_receita` usada na tela de cortes do admin.
+     *
+     * @return array{fonte: FonteRecurso, receita_centavos: int, alocado_centavos: int, saldo_centavos: int}|null
+     */
+    public function saldoFonte(int $orcamentoId, string $codigoFonte): ?array
+    {
+        $fonte = FonteRecurso::where('codigo', $codigoFonte)->first();
+
+        if (! $fonte) {
+            return null;
+        }
+
+        $receita = app(ReceitaDisponivelService::class)
+            ->totalReceitaCentavosPorCodigoFonte($orcamentoId, $codigoFonte);
+
+        // LoaPreenchimento.valor está em REAIS inteiros → converte p/ centavos.
+        $alocado = (int) LoaPreenchimento::query()
+            ->where('orcamento_id', $orcamentoId)
+            ->where('fonte_id', $fonte->id)
+            ->sum('valor') * 100;
+
+        return [
+            'fonte' => $fonte,
+            'receita_centavos' => $receita,
+            'alocado_centavos' => $alocado,
+            'saldo_centavos' => $receita - $alocado,
+        ];
     }
 
     public static function formatarReais(int $centavos): string

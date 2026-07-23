@@ -454,6 +454,12 @@ class PainelObras extends Component
             ? FonteRecurso::where('codigo', self::FONTE_OBRAS_CODIGO)->orderBy('codigo')->get()
             : collect();
 
+        // Saldo da fonte de obras (1708): receita prevista − o que já foi alocado
+        // na LOA (toda a fonte). Mostra quanto ainda há de dinheiro na fonte.
+        $saldoFonte = $this->orcamento_id
+            ? $obras->saldoFonte($this->orcamento_id, self::FONTE_OBRAS_CODIGO)
+            : null;
+
         return view('livewire.obras.painel-obras', [
             'historico' => $historico,
             'podeEditar' => $podeEditar,
@@ -461,6 +467,7 @@ class PainelObras extends Component
             'unidades' => $unidades,
             'obras' => $obras_rows,
             'totais' => $totais,
+            'saldoFonte' => $saldoFonte,
             'formUnidades' => $formUnidades,
             'formSubunidades' => $formSubunidades,
             'formAcoes' => $formAcoes,

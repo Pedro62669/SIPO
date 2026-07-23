@@ -122,6 +122,37 @@
             </div>
         @endif
 
+        {{-- Saldo da fonte 1708 (obras): receita prevista − alocado na LOA (toda a fonte) --}}
+        @if ($saldoFonte)
+            @php $saldo1708 = $saldoFonte['saldo_centavos']; @endphp
+            <div class="rounded-lg border border-indigo-200 bg-indigo-50 p-4 mb-6">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wide">
+                            Fonte {{ $saldoFonte['fonte']->codigo }} — saldo disponível
+                        </p>
+                        <p class="text-xs text-indigo-600/80 mt-0.5">{{ $saldoFonte['fonte']->descricao }}</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-8 gap-y-2">
+                        <div>
+                            <p class="text-[11px] text-gray-500 uppercase">Receita prevista</p>
+                            <p class="text-sm font-semibold text-gray-800">R$ {{ number_format($saldoFonte['receita_centavos'] / 100, 2, ',', '.') }}</p>
+                        </div>
+                        <div>
+                            <p class="text-[11px] text-gray-500 uppercase">Alocado na LOA</p>
+                            <p class="text-sm font-semibold text-gray-800">R$ {{ number_format($saldoFonte['alocado_centavos'] / 100, 2, ',', '.') }}</p>
+                        </div>
+                        <div>
+                            <p class="text-[11px] text-gray-500 uppercase">Saldo disponível</p>
+                            <p class="text-xl font-bold {{ $saldo1708 >= 0 ? 'text-emerald-700' : 'text-red-600' }}">
+                                R$ {{ number_format($saldo1708 / 100, 2, ',', '.') }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         {{-- Tabela --}}
         <div class="rounded-lg border border-gray-200 overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200 text-xs whitespace-nowrap">
