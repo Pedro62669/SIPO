@@ -143,7 +143,7 @@ class ObrasConsultaService
                 ->whereColumn($tabela.'.unidade_id', 'unidades.id')
                 ->where($tabela.'.orcamento_id', $orcamentoId)
                 ->whereIn($tabela.'.natureza_id', $this->naturezaIds());
-        })->orderBy('descricao')->get();
+        })->orderBy('codigo')->get();
     }
 
     /**
