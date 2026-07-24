@@ -166,6 +166,11 @@ class OrcamentoLivreTest extends TestCase
                     && $resumo['consumido_centavos'] === 70_000
                     && $resumo['saldo_centavos'] === 30_000
                     && $resumo['percentual'] === 70
+                    && collect($resumo['por_subunidade'])
+                        ->pluck('consumido_centavos')
+                        ->sort()
+                        ->values()
+                        ->all() === [0, 70_000]
             )
             ->set("sugestaoValores.{$acaoB->id}.{$despesaB->id}", 400)
             ->call('salvarSugestoes', $acaoB->id)
@@ -182,6 +187,11 @@ class OrcamentoLivreTest extends TestCase
                 fn (array $resumo) => $resumo['consumido_centavos'] === 100_000
                     && $resumo['saldo_centavos'] === 0
                     && $resumo['percentual'] === 100
+                    && collect($resumo['por_subunidade'])
+                        ->pluck('consumido_centavos')
+                        ->sort()
+                        ->values()
+                        ->all() === [30_000, 70_000]
             );
 
         $this->assertDatabaseHas('loa_preenchimentos', [

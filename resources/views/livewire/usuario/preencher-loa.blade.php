@@ -142,6 +142,33 @@
                             style="width: {{ $percentualLivreBarra }}%"></div>
                     </div>
                 </div>
+                <div class="mt-5 border-t border-violet-200 pt-4">
+                    <h5 class="mb-3 text-xs font-bold uppercase tracking-wide text-violet-900">
+                        Gasto do orçamento livre por fundo/subunidade
+                    </h5>
+                    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        @foreach ($resumoOrcamentoLivre['por_subunidade'] as $consumoSubunidade)
+                            @php
+                                $percentualSubunidadeBarra = min(100, max(0, $consumoSubunidade['percentual']));
+                            @endphp
+                            <div class="rounded-md border border-violet-200 bg-white/80 p-3">
+                                <div class="flex items-start justify-between gap-3 text-xs">
+                                    <span class="font-medium text-gray-700">{{ $consumoSubunidade['label'] }}</span>
+                                    <strong class="shrink-0 text-violet-900">
+                                        R$ {{ number_format($consumoSubunidade['consumido_centavos'] / 100, 2, ',', '.') }}
+                                    </strong>
+                                </div>
+                                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-violet-100">
+                                    <div class="h-full rounded-full bg-violet-500 transition-all duration-300"
+                                        style="width: {{ $percentualSubunidadeBarra }}%"></div>
+                                </div>
+                                <p class="mt-1 text-right text-[11px] text-violet-600">
+                                    {{ $consumoSubunidade['percentual'] }}% do orçamento livre
+                                </p>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
             </div>
         @endif
 

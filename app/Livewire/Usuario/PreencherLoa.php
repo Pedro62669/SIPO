@@ -939,7 +939,13 @@ class PreencherLoa extends Component
      * (fonte + classificação) desconta primeiro as cotas específicas de cada
      * subunidade; apenas o excedente é considerado gasto compartilhado.
      *
-     * @return array{liberado_centavos: int, consumido_centavos: int, saldo_centavos: int, percentual: int}
+     * @return array{
+     *     liberado_centavos: int,
+     *     consumido_centavos: int,
+     *     saldo_centavos: int,
+     *     percentual: int,
+     *     por_subunidade: array<int, array{label: string, consumido_centavos: int, percentual: int}>
+     * }
      */
     private function resumoOrcamentoLivre(int $unidadeId): array
     {
@@ -948,6 +954,7 @@ class PreencherLoa extends Component
             'consumido_centavos' => 0,
             'saldo_centavos' => 0,
             'percentual' => 0,
+            'por_subunidade' => [],
         ];
 
         if (! $this->unidadeTemOrcamentoLivre($unidadeId)) {
@@ -1009,21 +1016,38 @@ class PreencherLoa extends Component
         }
 
         $consumido = 0;
+        $consumidoPorSubunidade = [];
         foreach ($livrePorBucket as $bucket => $valorLivre) {
             $dedicados = $dedicadoPorBucket->get($bucket, collect());
             foreach ($usadoPorBucket[$bucket] ?? [] as $subunidadeId => $usado) {
-                $consumido += max(0, $usado - (int) $dedicados->get($subunidadeId, 0));
+                $gastoLivre = max(0, $usado - (int) $dedicados->get($subunidadeId, 0));
+                $consumido += $gastoLivre;
+                $consumidoPorSubunidade[$subunidadeId] =
+                    ($consumidoPorSubunidade[$subunidadeId] ?? 0) + $gastoLivre;
             }
         }
 
         $liberado = (int) $livrePorBucket->sum();
         $saldo = max(0, $liberado - $consumido);
+        $porSubunidade = Subunidade::where('unidade_id', $unidadeId)
+            ->with('unidade')
+            ->orderBy('codigo')
+            ->get()
+            ->map(fn (Subunidade $subunidade) => [
+                'label' => $subunidade->rotulo,
+                'consumido_centavos' => (int) ($consumidoPorSubunidade[$subunidade->id] ?? 0),
+                'percentual' => $liberado > 0
+                    ? (int) round((($consumidoPorSubunidade[$subunidade->id] ?? 0) / $liberado) * 100)
+                    : 0,
+            ])
+            ->all();
 
         return [
             'liberado_centavos' => $liberado,
             'consumido_centavos' => $consumido,
             'saldo_centavos' => $saldo,
             'percentual' => $liberado > 0 ? (int) round(($consumido / $liberado) * 100) : 0,
+            'por_subunidade' => $porSubunidade,
         ];
     }
 
@@ -1094,6 +1118,7 @@ class PreencherLoa extends Component
                 'consumido_centavos' => 0,
                 'saldo_centavos' => 0,
                 'percentual' => 0,
+                'por_subunidade' => [],
             ];
 
         if ($contextoPronto) {
