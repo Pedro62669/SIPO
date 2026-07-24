@@ -70,14 +70,14 @@
                         <div class="rounded-lg bg-white p-3 ring-1 ring-gray-200 shadow-sm">
                             <div class="flex items-center gap-2">
                                 <span class="inline-block h-2 w-2 rounded-full bg-green-600"></span>
-                                <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Total liberado</p>
+                                <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Liberado próprio</p>
                             </div>
                             <p class="text-lg font-bold text-green-700 mt-1">R$ {{ number_format($totalLiberadoCentavos / 100, 2, ',', '.') }}</p>
                         </div>
                         <div class="rounded-lg bg-white p-3 ring-1 ring-gray-200 shadow-sm">
                             <div class="flex items-center gap-2">
                                 <span class="inline-block h-2 w-2 rounded-full bg-yellow-500"></span>
-                                <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Total preenchido</p>
+                                <p class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Preenchido próprio</p>
                             </div>
                             <p class="text-lg font-bold text-yellow-600 mt-1">R$ {{ number_format($totalPreenchidoCentavos / 100, 2, ',', '.') }}</p>
                         </div>

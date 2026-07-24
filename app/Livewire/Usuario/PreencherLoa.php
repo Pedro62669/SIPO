@@ -951,7 +951,12 @@ class PreencherLoa extends Component
      *         saldo_centavos: int,
      *         percentual: int
      *     }>,
-     *     por_subunidade: array<int, array{label: string, consumido_centavos: int, percentual: int}>
+     *     por_subunidade: array<int, array{
+     *         subunidade_id: int,
+     *         label: string,
+     *         consumido_centavos: int,
+     *         percentual: int
+     *     }>
      * }
      */
     private function resumoOrcamentoLivre(int $unidadeId): array
@@ -1048,6 +1053,7 @@ class PreencherLoa extends Component
             ->orderBy('codigo')
             ->get()
             ->map(fn (Subunidade $subunidade) => [
+                'subunidade_id' => $subunidade->id,
                 'label' => $subunidade->rotulo,
                 'consumido_centavos' => (int) ($consumidoPorSubunidade[$subunidade->id] ?? 0),
                 'percentual' => $liberado > 0
@@ -1179,8 +1185,9 @@ class PreencherLoa extends Component
                 ->where('subunidade_id', $this->subunidadeId)
                 ->sum('valor');
 
-            // Em unidades com várias subunidades, soma a cota específica ao
-            // orçamento livre (subunidade nula), que é compartilhado por todas.
+            // Os cards superiores representam somente a cota própria da
+            // subunidade. O orçamento livre é exibido e contabilizado
+            // separadamente no painel compartilhado.
             $hasSubParam = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidade?->id)
                 ->where('subunidade_id', $this->subunidadeId)
@@ -1193,10 +1200,7 @@ class PreencherLoa extends Component
                 ->where('unidade_id', $unidade?->id)
                 ->when(
                     $temOrcamentoLivre,
-                    fn ($q) => $q->where(function ($subQuery) {
-                        $subQuery->whereNull('subunidade_id')
-                            ->orWhere('subunidade_id', $this->subunidadeId);
-                    }),
+                    fn ($q) => $q->where('subunidade_id', $this->subunidadeId),
                     fn ($q) => $q->when(
                         $hasSubParam,
                         fn ($subQuery) => $subQuery->where('subunidade_id', $this->subunidadeId),
@@ -1205,7 +1209,14 @@ class PreencherLoa extends Component
                 )
                 ->sum('valor_liberado');
 
-            $totalPreenchidoCentavos = $totalPreenchido * 100;
+            $consumidoLivreSubunidade = $temOrcamentoLivre
+                ? (int) (collect($resumoOrcamentoLivre['por_subunidade'])
+                    ->firstWhere('subunidade_id', $this->subunidadeId)['consumido_centavos'] ?? 0)
+                : 0;
+            $totalPreenchidoCentavos = max(
+                0,
+                ($totalPreenchido * 100) - $consumidoLivreSubunidade
+            );
 
             $acoesDaSubunidade = LoaAcao::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidade?->id)
