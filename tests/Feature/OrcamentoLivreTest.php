@@ -159,6 +159,14 @@ class OrcamentoLivreTest extends TestCase
         Livewire::actingAs($principal)
             ->test(PreencherLoa::class, ['orcamentoId' => $orcamento->id])
             ->set('subunidadeId', $subB->id)
+            ->assertSee('Orçamento livre compartilhado')
+            ->assertViewHas(
+                'resumoOrcamentoLivre',
+                fn (array $resumo) => $resumo['liberado_centavos'] === 100_000
+                    && $resumo['consumido_centavos'] === 70_000
+                    && $resumo['saldo_centavos'] === 30_000
+                    && $resumo['percentual'] === 70
+            )
             ->set("sugestaoValores.{$acaoB->id}.{$despesaB->id}", 400)
             ->call('salvarSugestoes', $acaoB->id)
             ->assertHasErrors("sugestaoValores.{$acaoB->id}");
@@ -168,7 +176,13 @@ class OrcamentoLivreTest extends TestCase
             ->set('subunidadeId', $subB->id)
             ->set("sugestaoValores.{$acaoB->id}.{$despesaB->id}", 300)
             ->call('salvarSugestoes', $acaoB->id)
-            ->assertHasNoErrors("sugestaoValores.{$acaoB->id}");
+            ->assertHasNoErrors("sugestaoValores.{$acaoB->id}")
+            ->assertViewHas(
+                'resumoOrcamentoLivre',
+                fn (array $resumo) => $resumo['consumido_centavos'] === 100_000
+                    && $resumo['saldo_centavos'] === 0
+                    && $resumo['percentual'] === 100
+            );
 
         $this->assertDatabaseHas('loa_preenchimentos', [
             'loa_acao_id' => $acaoB->id,

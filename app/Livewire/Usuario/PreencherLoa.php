@@ -934,6 +934,99 @@ class PreencherLoa extends Component
         return Subunidade::where('unidade_id', $unidadeId)->count() > 1;
     }
 
+    /**
+     * Resumo único do orçamento livre da unidade. O consumo de cada bucket
+     * (fonte + classificação) desconta primeiro as cotas específicas de cada
+     * subunidade; apenas o excedente é considerado gasto compartilhado.
+     *
+     * @return array{liberado_centavos: int, consumido_centavos: int, saldo_centavos: int, percentual: int}
+     */
+    private function resumoOrcamentoLivre(int $unidadeId): array
+    {
+        $vazio = [
+            'liberado_centavos' => 0,
+            'consumido_centavos' => 0,
+            'saldo_centavos' => 0,
+            'percentual' => 0,
+        ];
+
+        if (! $this->unidadeTemOrcamentoLivre($unidadeId)) {
+            return $vazio;
+        }
+
+        $parametrizacoes = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->get(['subunidade_id', 'fonte_id', 'classificacao', 'valor_liberado']);
+
+        $livrePorBucket = $parametrizacoes
+            ->whereNull('subunidade_id')
+            ->groupBy(fn ($param) => $param->fonte_id.'|'.$param->classificacao->value)
+            ->map(fn ($linhas) => (int) $linhas->sum('valor_liberado'));
+
+        if ($livrePorBucket->isEmpty()) {
+            return $vazio;
+        }
+
+        $dedicadoPorBucket = $parametrizacoes
+            ->whereNotNull('subunidade_id')
+            ->groupBy(fn ($param) => $param->fonte_id.'|'.$param->classificacao->value)
+            ->map(fn ($linhas) => $linhas
+                ->groupBy('subunidade_id')
+                ->map(fn ($subLinhas) => (int) $subLinhas->sum('valor_liberado')));
+
+        $usadoPorBucket = [];
+        $preenchimentos = LoaPreenchimento::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->with('natureza')
+            ->get();
+
+        foreach ($preenchimentos as $linha) {
+            $classificacao = app(NaturezaClassificacaoService::class)
+                ->classificacaoSlug($linha->natureza);
+
+            if (! $classificacao) {
+                continue;
+            }
+
+            $bucketClassificacao = $this->usaBucketGeral(
+                $this->orcamentoId,
+                $unidadeId,
+                (int) $linha->fonte_id,
+                $classificacao,
+                $linha->subunidade_id
+            )
+                ? ParametrizacaoClassificacao::Geral->value
+                : $classificacao;
+            $bucket = $linha->fonte_id.'|'.$bucketClassificacao;
+
+            if (! $livrePorBucket->has($bucket)) {
+                continue;
+            }
+
+            $subunidadeId = (int) ($linha->subunidade_id ?? 0);
+            $usadoPorBucket[$bucket][$subunidadeId] =
+                ($usadoPorBucket[$bucket][$subunidadeId] ?? 0) + ((int) $linha->valor * 100);
+        }
+
+        $consumido = 0;
+        foreach ($livrePorBucket as $bucket => $valorLivre) {
+            $dedicados = $dedicadoPorBucket->get($bucket, collect());
+            foreach ($usadoPorBucket[$bucket] ?? [] as $subunidadeId => $usado) {
+                $consumido += max(0, $usado - (int) $dedicados->get($subunidadeId, 0));
+            }
+        }
+
+        $liberado = (int) $livrePorBucket->sum();
+        $saldo = max(0, $liberado - $consumido);
+
+        return [
+            'liberado_centavos' => $liberado,
+            'consumido_centavos' => $consumido,
+            'saldo_centavos' => $saldo,
+            'percentual' => $liberado > 0 ? (int) round(($consumido / $liberado) * 100) : 0,
+        ];
+    }
+
     private function getFilteredFontes()
     {
         $unidadeId = auth()->user()->unidade_id;
@@ -994,6 +1087,14 @@ class PreencherLoa extends Component
         $totalAcoes = 0;
         $acoesPreenchidas = 0;
         $acoesPendentesNomes = collect();
+        $resumoOrcamentoLivre = $unidade
+            ? $this->resumoOrcamentoLivre($unidade->id)
+            : [
+                'liberado_centavos' => 0,
+                'consumido_centavos' => 0,
+                'saldo_centavos' => 0,
+                'percentual' => 0,
+            ];
 
         if ($contextoPronto) {
             $loaAcoes = LoaAcao::where('orcamento_id', $this->orcamentoId)
@@ -1181,6 +1282,7 @@ class PreencherLoa extends Component
             'totalLiberadoCentavos' => $totalLiberadoCentavos,
             'totalPreenchidoCentavos' => $totalPreenchidoCentavos,
             'percentualExecucao' => $percentualExecucao,
+            'resumoOrcamentoLivre' => $resumoOrcamentoLivre,
             'totalAcoes' => $totalAcoes,
             'acoesPreenchidas' => $acoesPreenchidas,
             'acoesPendentesNomes' => $acoesPendentesNomes,

@@ -93,6 +93,58 @@
             </div>
         </div>
 
+        @if ($resumoOrcamentoLivre['liberado_centavos'] > 0)
+            @php
+                $percentualLivreBarra = min(100, max(0, $resumoOrcamentoLivre['percentual']));
+            @endphp
+            <div class="mb-6 rounded-lg border border-violet-200 bg-violet-50/70 p-5 shadow-sm">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-violet-600"></span>
+                            <h4 class="text-sm font-bold uppercase tracking-wide text-violet-900">
+                                Orçamento livre compartilhado
+                            </h4>
+                        </div>
+                        <p class="mt-1 text-xs text-violet-700">
+                            O consumo de qualquer fundo reduz este mesmo saldo para todas as subunidades.
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4 text-right text-xs">
+                        <div>
+                            <span class="block text-violet-600">Liberado</span>
+                            <strong class="text-sm text-violet-950">
+                                R$ {{ number_format($resumoOrcamentoLivre['liberado_centavos'] / 100, 2, ',', '.') }}
+                            </strong>
+                        </div>
+                        <div>
+                            <span class="block text-violet-600">Gasto compartilhado</span>
+                            <strong class="text-sm text-violet-950">
+                                R$ {{ number_format($resumoOrcamentoLivre['consumido_centavos'] / 100, 2, ',', '.') }}
+                            </strong>
+                        </div>
+                        <div>
+                            <span class="block text-violet-600">Saldo livre</span>
+                            <strong class="text-sm text-violet-950">
+                                R$ {{ number_format($resumoOrcamentoLivre['saldo_centavos'] / 100, 2, ',', '.') }}
+                            </strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <div class="mb-1 flex items-center justify-between text-xs font-medium text-violet-800">
+                        <span>Utilização conjunta dos fundos</span>
+                        <span>{{ $resumoOrcamentoLivre['percentual'] }}%</span>
+                    </div>
+                    <div class="h-3 overflow-hidden rounded-full bg-violet-200" role="progressbar"
+                        aria-valuenow="{{ $resumoOrcamentoLivre['percentual'] }}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="h-full rounded-full bg-violet-600 transition-all duration-300"
+                            style="width: {{ $percentualLivreBarra }}%"></div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         {{-- Subunidade --}}
         @if ($semSubunidade)
             <div class="bg-white shadow-sm sm:rounded-lg p-6 mb-6">
