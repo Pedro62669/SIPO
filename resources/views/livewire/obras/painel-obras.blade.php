@@ -122,32 +122,47 @@
             </div>
         @endif
 
-        {{-- Saldo da fonte 1708 (obras): receita prevista − alocado na LOA (toda a fonte) --}}
+        {{-- Regra da fonte 1708: 85% para obras e 15% para Desenvolvimento Econômico --}}
         @if ($saldoFonte)
-            @php $saldo1708 = $saldoFonte['saldo_centavos']; @endphp
             <div class="rounded-lg border border-indigo-200 bg-indigo-50 p-4 mb-6">
-                <div class="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wide">
-                            Fonte {{ $saldoFonte['fonte']->codigo }} — saldo disponível
+                <div class="mb-4">
+                    <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wide">
+                        Fonte {{ $saldoFonte['fonte']->codigo }} — distribuição obrigatória
+                    </p>
+                    <p class="text-xs text-indigo-600/80 mt-0.5">
+                        85% disponíveis para obras e 15% reservados ao Fundo Municipal de Desenvolvimento Econômico.
+                    </p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="rounded-md border border-indigo-100 bg-white/70 p-3">
+                        <p class="text-[11px] text-gray-500 uppercase">Receita total prevista</p>
+                        <p class="text-lg font-bold text-gray-800">
+                            R$ {{ number_format($saldoFonte['receita_centavos'] / 100, 2, ',', '.') }}
                         </p>
-                        <p class="text-xs text-indigo-600/80 mt-0.5">{{ $saldoFonte['fonte']->descricao }}</p>
                     </div>
-                    <div class="flex flex-wrap items-center gap-x-8 gap-y-2">
-                        <div>
-                            <p class="text-[11px] text-gray-500 uppercase">Receita prevista</p>
-                            <p class="text-sm font-semibold text-gray-800">R$ {{ number_format($saldoFonte['receita_centavos'] / 100, 2, ',', '.') }}</p>
-                        </div>
-                        <div>
-                            <p class="text-[11px] text-gray-500 uppercase">Alocado na LOA</p>
-                            <p class="text-sm font-semibold text-gray-800">R$ {{ number_format($saldoFonte['alocado_centavos'] / 100, 2, ',', '.') }}</p>
-                        </div>
-                        <div>
-                            <p class="text-[11px] text-gray-500 uppercase">Saldo disponível</p>
-                            <p class="text-xl font-bold {{ $saldo1708 >= 0 ? 'text-emerald-700' : 'text-red-600' }}">
-                                R$ {{ number_format($saldo1708 / 100, 2, ',', '.') }}
-                            </p>
-                        </div>
+                    <div class="rounded-md border border-emerald-200 bg-emerald-50/80 p-3">
+                        <p class="text-[11px] text-emerald-700 uppercase">Obras — limite de 85%</p>
+                        <p class="text-sm text-gray-600">
+                            Limite: R$ {{ number_format($saldoFonte['limite_obras_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                        <p class="text-xs text-gray-500">
+                            Alocado: R$ {{ number_format($saldoFonte['alocado_obras_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                        <p class="text-lg font-bold {{ $saldoFonte['saldo_obras_centavos'] >= 0 ? 'text-emerald-700' : 'text-red-600' }}">
+                            Saldo: R$ {{ number_format($saldoFonte['saldo_obras_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                    </div>
+                    <div class="rounded-md border border-amber-200 bg-amber-50/80 p-3">
+                        <p class="text-[11px] text-amber-700 uppercase">Desenvolvimento Econômico — 15%</p>
+                        <p class="text-sm text-gray-600">
+                            Reserva: R$ {{ number_format($saldoFonte['reserva_desenvolvimento_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                        <p class="text-xs text-gray-500">
+                            Alocado: R$ {{ number_format($saldoFonte['alocado_desenvolvimento_centavos'] / 100, 2, ',', '.') }}
+                        </p>
+                        <p class="text-lg font-bold {{ $saldoFonte['saldo_desenvolvimento_centavos'] >= 0 ? 'text-amber-700' : 'text-red-600' }}">
+                            A reservar: R$ {{ number_format($saldoFonte['saldo_desenvolvimento_centavos'] / 100, 2, ',', '.') }}
+                        </p>
                     </div>
                 </div>
             </div>

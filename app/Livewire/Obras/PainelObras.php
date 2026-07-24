@@ -285,8 +285,62 @@ class PainelObras extends Component
         if ($this->editandoId) {
             $this->atualizarObra();
         } else {
+            $this->validarCotaFonte1708();
             $this->criarObra();
         }
+    }
+
+    private function validarCotaFonte1708(?LoaPreenchimento $linhaAtual = null): void
+    {
+        $obras = app(ObrasConsultaService::class);
+        $distribuicao = $obras->saldoFonte($this->orcamento_id, self::FONTE_OBRAS_CODIGO);
+
+        if (! $distribuicao) {
+            throw ValidationException::withMessages([
+                'formFonteId' => 'Não foi possível calcular a disponibilidade da fonte 1708.',
+            ]);
+        }
+
+        $destinoDesenvolvimento = $obras->ehDestinoDesenvolvimentoEconomico(
+            $this->formUnidadeId,
+            $this->formSubunidadeId
+        );
+
+        $limite = $destinoDesenvolvimento
+            ? $distribuicao['reserva_desenvolvimento_centavos']
+            : $distribuicao['limite_obras_centavos'];
+        $alocado = $destinoDesenvolvimento
+            ? $distribuicao['alocado_desenvolvimento_centavos']
+            : $distribuicao['alocado_obras_centavos'];
+
+        // Ao editar, substitui o valor atual em vez de somá-lo novamente.
+        if ($linhaAtual && $linhaAtual->fonte_id === $this->fonteObrasId()) {
+            $linhaEraDesenvolvimento = $obras->ehDestinoDesenvolvimentoEconomico(
+                $linhaAtual->unidade_id,
+                $linhaAtual->subunidade_id
+            );
+            if ($linhaEraDesenvolvimento === $destinoDesenvolvimento) {
+                $alocado -= (int) $linhaAtual->valor * 100;
+            }
+        }
+
+        $novoTotal = $alocado + ($this->formValor * 100);
+        if ($novoTotal <= $limite) {
+            return;
+        }
+
+        $disponivel = max(0, $limite - $alocado);
+        $destino = $destinoDesenvolvimento
+            ? 'a reserva obrigatória de 15% do Fundo Municipal de Desenvolvimento Econômico'
+            : 'o limite de 85% destinado às obras';
+
+        throw ValidationException::withMessages([
+            'formValor' => sprintf(
+                'O valor ultrapassa %s. Disponível: R$ %s.',
+                $destino,
+                number_format($disponivel / 100, 2, ',', '.')
+            ),
+        ]);
     }
 
     private function criarObra(): void
@@ -356,6 +410,7 @@ class PainelObras extends Component
     private function atualizarObra(): void
     {
         $line = $this->obrasQuery()->findOrFail($this->editandoId);
+        $this->validarCotaFonte1708($line);
 
         $duplicata = LoaPreenchimento::query()
             ->where('orcamento_id', $this->orcamento_id)
@@ -405,7 +460,12 @@ class PainelObras extends Component
             ? $obras->orcamentosHistoricos()
             : $obras->orcamentosElaboracao();
 
-        $unidades = $obras->unidadesComObras($historico, $this->orcamento_id);
+        // Na LOA em elaboração, o setor precisa poder selecionar qualquer
+        // secretaria, inclusive as que ainda não possuem obra cadastrada.
+        // No histórico, mantemos apenas as unidades presentes na importação.
+        $unidades = $historico
+            ? $obras->unidadesComObras(true, $this->orcamento_id)
+            : Unidade::orderBy('codigo')->orderBy('descricao')->get();
 
         $query = $historico
             ? $obras->historicaQuery($this->orcamento_id, $this->unidade_id, $this->busca)

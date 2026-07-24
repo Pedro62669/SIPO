@@ -26,7 +26,10 @@ class ReceitasOrcamento extends Component
     {
         $receita = Receita::where('orcamento_id', $this->orcamentoId)->findOrFail($id);
         $this->editingId = $id;
-        $this->editingValor = number_format($receita->valor / 100, 2, ',', '.');
+        $valorExibido = $receita->ehDeducaoEfetiva()
+            ? abs((int) $receita->valor)
+            : (int) $receita->valor;
+        $this->editingValor = number_format($valorExibido / 100, 2, ',', '.');
         $this->resetValidation();
     }
 
@@ -39,22 +42,26 @@ class ReceitasOrcamento extends Component
 
     public function saveEdit(): void
     {
-        $valorCentavos = (int) round(
-            (float) str_replace(['.', ','], ['', '.'], $this->editingValor) * 100
-        );
-
         $this->validate([
             'editingValor' => ['required'],
         ], [
             'editingValor.required' => 'Informe o valor.',
         ]);
 
-        if ($valorCentavos < 0) {
-            $this->addError('editingValor', 'O valor não pode ser negativo.');
+        $receita = Receita::where('orcamento_id', $this->orcamentoId)->findOrFail($this->editingId);
+        $valorCentavos = (int) round(
+            (float) str_replace(['.', ','], ['', '.'], $this->editingValor) * 100
+        );
+
+        if ($receita->ehDeducaoEfetiva()) {
+            $valorCentavos = -abs($valorCentavos);
+            $receita->eh_deducao = true;
+            $receita->valor_original = 0;
+        } elseif ($valorCentavos < 0) {
+            $this->addError('editingValor', 'Use uma linha identificada como dedução para informar valor negativo.');
+
             return;
         }
-
-        $receita = Receita::where('orcamento_id', $this->orcamentoId)->findOrFail($this->editingId);
 
         // Captura o valor bruto original na primeira edição (baseline fixo).
         if (is_null($receita->valor_original)) {
@@ -80,11 +87,20 @@ class ReceitasOrcamento extends Component
             : collect();
 
         // Anexa bruto/dedução/adição/líquido a cada linha.
-        $receitas->each(function ($r) {
-            $bruto = (int) ($r->valor_original ?? $r->valor);
+        $receitas->each(function (Receita $r) {
             $atual = (int) $r->valor;
-            $delta = $atual - $bruto;
 
+            if ($r->ehDeducaoEfetiva()) {
+                $r->bruto_centavos = 0;
+                $r->deducao_centavos = abs($atual);
+                $r->adicao_centavos = 0;
+                $r->liquido_centavos = -abs($atual);
+
+                return;
+            }
+
+            $bruto = (int) ($r->valor_original ?? $atual);
+            $delta = $atual - $bruto;
             $r->bruto_centavos = $bruto;
             $r->deducao_centavos = $delta < 0 ? -$delta : 0;
             $r->adicao_centavos = $delta > 0 ? $delta : 0;

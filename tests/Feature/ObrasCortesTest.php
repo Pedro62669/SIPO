@@ -11,6 +11,7 @@ use App\Models\LoaAcao;
 use App\Models\LoaPreenchimento;
 use App\Models\Natureza;
 use App\Models\Orcamento;
+use App\Models\Receita;
 use App\Models\Subunidade;
 use App\Models\Unidade;
 use App\Models\User;
@@ -107,6 +108,29 @@ class ObrasCortesTest extends TestCase
 
         $this->assertDatabaseHas('loa_preenchimentos', ['id' => $linha->id, 'valor' => 9000]);
         $this->assertDatabaseHas('cortes', ['loa_preenchimento_id' => $linha->id, 'tipo' => 'aditivo']);
+    }
+
+    public function test_obras_bloqueia_aditivo_que_ultrapassa_cota_de_85_porcento_da_1708(): void
+    {
+        ['obras' => $obras, 'orcamento' => $o, 'linhaObra' => $linha] = $this->cenario();
+        $fonte1708 = FonteRecurso::create(['codigo' => '1708', 'descricao' => 'CFEM']);
+        $linha->update(['fonte_id' => $fonte1708->id]);
+        Receita::create([
+            'orcamento_id' => $o->id,
+            'natureza_receita' => '1.7.2.1',
+            'descricao' => 'CFEM',
+            'fonte_recurso' => '1708',
+            'valor' => 1000000, // R$ 10.000,00; limite de obras = R$ 8.500,00.
+            'eh_deducao' => false,
+        ]);
+
+        Livewire::actingAs($obras)->test(CortesObras::class, ['orcamentoId' => $o->id])
+            ->call('openCorteModal', $linha->id, 'aditivo')
+            ->set('corteNovoValor', 9000)
+            ->call('aplicarCorte')
+            ->assertHasErrors(['corteNovoValor']);
+
+        $this->assertDatabaseHas('loa_preenchimentos', ['id' => $linha->id, 'valor' => 5000]);
     }
 
     public function test_obras_nao_corta_linha_fora_de_obras(): void

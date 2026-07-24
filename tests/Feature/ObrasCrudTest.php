@@ -12,6 +12,7 @@ use App\Models\LoaAcao;
 use App\Models\LoaPreenchimento;
 use App\Models\Natureza;
 use App\Models\Orcamento;
+use App\Models\Receita;
 use App\Models\Subunidade;
 use App\Models\Unidade;
 use App\Models\User;
@@ -63,6 +64,14 @@ class ObrasCrudTest extends TestCase
         $natOutra = Natureza::create(['codigo' => '3.1.90.11.00.00.00', 'descricao' => 'Vencimentos']);
         $fonte = FonteRecurso::create(['codigo' => '1708', 'descricao' => 'Convenios - Outros']);
         $fonteOutra = FonteRecurso::create(['codigo' => '1500', 'descricao' => 'Recursos não Vinculados']);
+        Receita::create([
+            'orcamento_id' => $orcamento->id,
+            'natureza_receita' => '1.7.2.1',
+            'descricao' => 'CFEM',
+            'fonte_recurso' => '1708',
+            'valor' => 10000000, // R$ 100.000,00; cota de obras = R$ 85.000,00.
+            'eh_deducao' => false,
+        ]);
 
         $linhaObra = LoaPreenchimento::create([
             'orcamento_id' => $orcamento->id, 'unidade_id' => $unidade->id, 'subunidade_id' => $sub->id,
@@ -123,6 +132,36 @@ class ObrasCrudTest extends TestCase
             ->set('formValor', 1000)
             ->call('salvarObra')
             ->assertHasErrors(['formFonteId']);
+    }
+
+    public function test_filtro_da_elaboracao_lista_secretaria_sem_obras(): void
+    {
+        $c = $this->cenario();
+        $semObras = Unidade::create(['codigo' => 25, 'descricao' => 'Secretaria sem obras']);
+
+        Livewire::actingAs($c['obras'])
+            ->test(PainelObras::class, ['fonte' => 'elaboracao', 'orcamento_id' => $c['orcamento']->id])
+            ->assertViewHas('unidades', fn ($unidades) => $unidades->contains('id', $semObras->id));
+    }
+
+    public function test_obras_rejeita_valor_acima_da_cota_de_85_porcento(): void
+    {
+        $c = $this->cenario();
+
+        Livewire::actingAs($c['obras'])
+            ->test(PainelObras::class, ['fonte' => 'elaboracao', 'orcamento_id' => $c['orcamento']->id])
+            ->call('openCreateModal')
+            ->set('formUnidadeId', $c['unidade']->id)
+            ->set('formSubunidadeId', $c['sub']->id)
+            ->set('formCriarAcao', true)
+            ->set('formNovaAcaoNome', 'Obra acima do limite')
+            ->set('formNaturezaId', $c['natObra']->id)
+            ->set('formFonteId', $c['fonte']->id)
+            ->set('formValor', 80001) // Já existem R$ 5.000,00: total passaria de R$ 85.000,00.
+            ->call('salvarObra')
+            ->assertHasErrors(['formValor']);
+
+        $this->assertDatabaseMissing('loa_acoes', ['nome' => 'Obra acima do limite']);
     }
 
     public function test_obras_cria_linha_com_nova_acao_projeto(): void

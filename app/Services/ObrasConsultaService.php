@@ -7,6 +7,7 @@ use App\Models\FonteRecurso;
 use App\Models\LoaPreenchimento;
 use App\Models\Natureza;
 use App\Models\Orcamento;
+use App\Models\Subunidade;
 use App\Models\Unidade;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -20,6 +21,16 @@ use Illuminate\Support\Collection;
  */
 class ObrasConsultaService
 {
+    public const FONTE_OBRAS_CODIGO = '1708';
+
+    public const PERCENTUAL_OBRAS = 85;
+
+    public const PERCENTUAL_DESENVOLVIMENTO = 15;
+
+    public const UNIDADE_DESENVOLVIMENTO_CODIGO = 17;
+
+    public const SUBUNIDADE_DESENVOLVIMENTO_CODIGO = 1;
+
     /**
      * Naturezas consideradas "obras" para este painel.
      *
@@ -160,11 +171,23 @@ class ObrasConsultaService
     }
 
     /**
-     * Saldo de uma fonte no orçamento: receita prevista − o que já foi alocado
-     * (preenchido) na LOA para a fonte, somando TODA a fonte (todas as naturezas)
-     * — mesma definição de `saldo_receita` usada na tela de cortes do admin.
+     * Para a fonte 1708, separa a receita em:
+     * - 85% para obras/demais alocações;
+     * - 15% exclusivos do Fundo Municipal de Desenvolvimento Econômico
+     *   (unidade 17, subunidade 1).
      *
-     * @return array{fonte: FonteRecurso, receita_centavos: int, alocado_centavos: int, saldo_centavos: int}|null
+     * @return array{
+     *   fonte: FonteRecurso,
+     *   receita_centavos: int,
+     *   limite_obras_centavos: int,
+     *   reserva_desenvolvimento_centavos: int,
+     *   alocado_obras_centavos: int,
+     *   alocado_desenvolvimento_centavos: int,
+     *   saldo_obras_centavos: int,
+     *   saldo_desenvolvimento_centavos: int,
+     *   alocado_centavos: int,
+     *   saldo_centavos: int
+     * }|null
      */
     public function saldoFonte(int $orcamentoId, string $codigoFonte): ?array
     {
@@ -178,17 +201,66 @@ class ObrasConsultaService
             ->totalReceitaCentavosPorCodigoFonte($orcamentoId, $codigoFonte);
 
         // LoaPreenchimento.valor está em REAIS inteiros → converte p/ centavos.
-        $alocado = (int) LoaPreenchimento::query()
+        $queryAlocacoes = LoaPreenchimento::query()
             ->where('orcamento_id', $orcamentoId)
-            ->where('fonte_id', $fonte->id)
-            ->sum('valor') * 100;
+            ->where('fonte_id', $fonte->id);
+
+        $alocadoTotal = (int) (clone $queryAlocacoes)->sum('valor') * 100;
+        $destino = $this->destinoDesenvolvimentoEconomico();
+        $alocadoDesenvolvimento = $destino
+            ? (int) (clone $queryAlocacoes)
+                ->where('unidade_id', $destino['unidade_id'])
+                ->where('subunidade_id', $destino['subunidade_id'])
+                ->sum('valor') * 100
+            : 0;
+        $alocadoObras = $alocadoTotal - $alocadoDesenvolvimento;
+
+        $limiteObras = intdiv($receita * self::PERCENTUAL_OBRAS, 100);
+        // O resíduo de arredondamento permanece na reserva obrigatória.
+        $reservaDesenvolvimento = $receita - $limiteObras;
 
         return [
             'fonte' => $fonte,
             'receita_centavos' => $receita,
-            'alocado_centavos' => $alocado,
-            'saldo_centavos' => $receita - $alocado,
+            'limite_obras_centavos' => $limiteObras,
+            'reserva_desenvolvimento_centavos' => $reservaDesenvolvimento,
+            'alocado_obras_centavos' => $alocadoObras,
+            'alocado_desenvolvimento_centavos' => $alocadoDesenvolvimento,
+            'saldo_obras_centavos' => $limiteObras - $alocadoObras,
+            'saldo_desenvolvimento_centavos' => $reservaDesenvolvimento - $alocadoDesenvolvimento,
+            // Mantidos para compatibilidade com consumidores existentes.
+            'alocado_centavos' => $alocadoTotal,
+            'saldo_centavos' => $receita - $alocadoTotal,
         ];
+    }
+
+    /**
+     * @return array{unidade_id: int, subunidade_id: int}|null
+     */
+    public function destinoDesenvolvimentoEconomico(): ?array
+    {
+        $unidade = Unidade::where('codigo', self::UNIDADE_DESENVOLVIMENTO_CODIGO)->first();
+        if (! $unidade) {
+            return null;
+        }
+
+        $subunidade = Subunidade::query()
+            ->where('unidade_id', $unidade->id)
+            ->where('codigo', self::SUBUNIDADE_DESENVOLVIMENTO_CODIGO)
+            ->first();
+
+        return $subunidade
+            ? ['unidade_id' => $unidade->id, 'subunidade_id' => $subunidade->id]
+            : null;
+    }
+
+    public function ehDestinoDesenvolvimentoEconomico(?int $unidadeId, ?int $subunidadeId): bool
+    {
+        $destino = $this->destinoDesenvolvimentoEconomico();
+
+        return $destino !== null
+            && $unidadeId === $destino['unidade_id']
+            && $subunidadeId === $destino['subunidade_id'];
     }
 
     public static function formatarReais(int $centavos): string

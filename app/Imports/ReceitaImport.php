@@ -23,6 +23,7 @@ class ReceitaImport implements SkipsEmptyRows, ToModel, WithHeadingRow
         $descricao = $this->valorPorCabecalho($row, ['descricao']);
         $fonte = $this->valorPorCabecalho($row, ['fonte de recurso', 'fonte']);
         $valor = $this->valorPorCabecalho($row, ['valor']) ?? 0;
+        $tipo = $this->valorPorCabecalho($row, ['tipo', 'deducao', 'eh deducao']);
 
         if (! $natureza) {
             return null;
@@ -37,6 +38,10 @@ class ReceitaImport implements SkipsEmptyRows, ToModel, WithHeadingRow
         }
 
         $valorCentavos = $this->parseValorParaCentavos($valor);
+        $ehDeducao = $valorCentavos < 0
+            || Receita::descricaoIndicaDeducao((string) ($descricao ?? ''))
+            || $this->valorIndicaDeducao($tipo);
+        $valorCentavos = $ehDeducao ? -abs($valorCentavos) : $valorCentavos;
 
         return new Receita([
             'orcamento_id' => $this->orcamentoId,
@@ -44,8 +49,22 @@ class ReceitaImport implements SkipsEmptyRows, ToModel, WithHeadingRow
             'descricao' => trim((string) ($descricao ?? '')),
             'fonte_recurso' => $fonteCodigo,
             'valor' => $valorCentavos,
-            'eh_deducao' => false,
+            // Baseline zero faz a tela apresentar a linha inteira como dedução.
+            'valor_original' => $ehDeducao ? 0 : null,
+            'eh_deducao' => $ehDeducao,
         ]);
+    }
+
+    private function valorIndicaDeducao(mixed $valor): bool
+    {
+        if ($valor === null || $valor === '') {
+            return false;
+        }
+
+        $normalizado = $this->normalizeHeader((string) $valor);
+
+        return in_array($normalizado, ['1', 'sim', 'true', 'deducao', 'dedutiva'], true)
+            || str_contains($normalizado, 'deducao');
     }
 
     /**

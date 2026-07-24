@@ -138,6 +138,10 @@ class CortesObras extends Component
                 }
             }
 
+            if ($this->corteTipo === Corte::TIPO_ADITIVO) {
+                $this->validarCotaFonte1708($line);
+            }
+
             $line->update(['valor' => $this->corteNovoValor]);
 
             Corte::updateOrCreate(
@@ -158,6 +162,54 @@ class CortesObras extends Component
             : 'Corte aplicado e linha de obra atualizada.');
         $this->closeCorteModal();
         $this->resetPage();
+    }
+
+    private function validarCotaFonte1708(LoaPreenchimento $line): void
+    {
+        if ($line->fonte?->codigo !== ObrasConsultaService::FONTE_OBRAS_CODIGO) {
+            return;
+        }
+
+        $obras = app(ObrasConsultaService::class);
+        $distribuicao = $obras->saldoFonte(
+            $this->orcamentoId,
+            ObrasConsultaService::FONTE_OBRAS_CODIGO
+        );
+
+        if (! $distribuicao) {
+            throw ValidationException::withMessages([
+                'corteNovoValor' => 'Não foi possível calcular a disponibilidade da fonte 1708.',
+            ]);
+        }
+
+        $destinoDesenvolvimento = $obras->ehDestinoDesenvolvimentoEconomico(
+            $line->unidade_id,
+            $line->subunidade_id
+        );
+        $limite = $destinoDesenvolvimento
+            ? $distribuicao['reserva_desenvolvimento_centavos']
+            : $distribuicao['limite_obras_centavos'];
+        $alocado = $destinoDesenvolvimento
+            ? $distribuicao['alocado_desenvolvimento_centavos']
+            : $distribuicao['alocado_obras_centavos'];
+        $novoTotal = $alocado - ((int) $line->valor * 100) + ($this->corteNovoValor * 100);
+
+        if ($novoTotal <= $limite) {
+            return;
+        }
+
+        $disponivel = max(0, $limite - ($alocado - ((int) $line->valor * 100)));
+        $destino = $destinoDesenvolvimento
+            ? 'a reserva obrigatória de 15% do Fundo Municipal de Desenvolvimento Econômico'
+            : 'o limite de 85% destinado às obras';
+
+        throw ValidationException::withMessages([
+            'corteNovoValor' => sprintf(
+                'O aditivo ultrapassa %s. Valor máximo para esta linha: R$ %s.',
+                $destino,
+                number_format($disponivel / 100, 2, ',', '.')
+            ),
+        ]);
     }
 
     /**

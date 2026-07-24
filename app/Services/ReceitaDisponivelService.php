@@ -32,11 +32,10 @@ class ReceitaDisponivelService
                 continue;
             }
 
-            $v = (int) $rec->valor;
-            $total += $rec->eh_deducao ? -$v : $v;
+            $total += $this->valorLiquidoCentavos($rec);
         }
 
-        return max(0, $total);
+        return $total;
     }
 
     public function totalLiberadoCentavosPorFonteId(int $orcamentoId, int $fonteId): int
@@ -63,11 +62,10 @@ class ReceitaDisponivelService
     {
         $total = 0;
         foreach (Receita::where('orcamento_id', $orcamentoId)->cursor() as $rec) {
-            $v = (int) $rec->valor;
-            $total += $rec->eh_deducao ? -$v : $v;
+            $total += $this->valorLiquidoCentavos($rec);
         }
 
-        return max(0, $total);
+        return $total;
     }
 
     public function totalLiberadoCentavosOrcamento(int $orcamentoId): int
@@ -80,5 +78,14 @@ class ReceitaDisponivelService
     private function normalizarCodigoFonte(string $codigo): string
     {
         return trim($codigo);
+    }
+
+    private function valorLiquidoCentavos(Receita $receita): int
+    {
+        $valor = (int) $receita->valor;
+
+        // abs mantém compatibilidade com deduções antigas gravadas como positivas
+        // e com o novo formato, em que a dedução já é persistida negativa.
+        return $receita->ehDeducaoEfetiva() ? -abs($valor) : $valor;
     }
 }
