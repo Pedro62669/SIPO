@@ -21,6 +21,84 @@ relatorios e impressoes.
 
 ---
 
+## Arquitetura do Sistema
+
+O SIPO segue uma arquitetura monolitica modular baseada no Laravel. A interface e
+renderizada no servidor e atualizada de forma reativa pelo Livewire, sem uma API
+HTTP separada para o frontend.
+
+```mermaid
+flowchart LR
+    U[Browser] -->|HTTP / Livewire| V[Blade + Livewire]
+    V --> A[Autenticacao e autorizacao]
+    V --> S[Services de dominio]
+    V --> I[Imports Excel]
+    S --> E[Models Eloquent]
+    I --> E
+    E --> DB[(MySQL)]
+    V --> P[Controllers de impressao]
+    P --> PDF[HTML / PDF]
+```
+
+### Camadas e responsabilidades
+
+- **Rotas e middleware** (`routes/`, `app/Http/Middleware`): separam os perfis
+  `admin`, `usuario` e `obras`, exigem autenticacao e impedem alteracoes em
+  orcamentos historicos, finalizados ou fora do prazo.
+- **Apresentacao** (`resources/views`, `app/Livewire`): telas Blade e estado
+  reativo. Os componentes validam entrada e coordenam os casos de uso, mas os
+  calculos reutilizaveis ficam nos services.
+- **Dominio** (`app/Services`): regras de receita disponivel, classificacao de
+  naturezas, visibilidade de fontes, exercicio anterior, consultas historicas,
+  resumo de envio e regras do painel de obras.
+- **Persistencia** (`app/Models`, `database/migrations`): models Eloquent,
+  relacionamentos, casts monetarios e evolucao versionada do schema.
+- **Integracao com planilhas** (`app/Imports`, `ImportacaoService`): leitura de
+  receitas, deducoes, despesas, saldos e parametrizacoes historicas.
+- **Saida e auditoria** (`app/Http/Controllers`, `owen-it/laravel-auditing`):
+  impressoes, PDFs e rastreabilidade de criacoes, edicoes e exclusoes.
+
+### Modulos funcionais
+
+1. **Gestao orcamentaria**: criacao de LOA/PPA, prazos, status e liberacao para
+   as unidades.
+2. **Receitas**: importacao por fonte, deducoes negativas, projecoes e controle
+   do teto disponivel.
+3. **Parametrizacao**: restricoes de fontes, classificacoes, cotas por
+   subunidade e **orcamento livre compartilhado**.
+4. **Preenchimento da LOA**: acoes, naturezas, fontes, sugestoes do exercicio
+   anterior, validacao de saldo e envio.
+5. **Orcamento livre**: uma parametrizacao com `subunidade_id = null`, em
+   unidades com mais de uma subunidade, forma um saldo unico compartilhado.
+   Cotas especificas sao consumidas primeiro; somente o excedente reduz o saldo
+   livre. A tela apresenta progresso geral, consumo por fonte e por fundo.
+6. **Cortes e aditivos**: revisao administrativa das linhas preenchidas.
+7. **Obras**: CRUD e revisao das linhas de obras, restritos a fonte 1708 e as
+   naturezas permitidas, com divisao de 85%/15%.
+8. **LOAs historicas**: importacao, consulta consolidada e impressao sem permitir
+   edicao dos exercicios encerrados.
+
+### Convencoes financeiras
+
+- Receitas, deducoes, parametrizacoes e saldos sao persistidos em **centavos**
+  (`bigInteger`).
+- `LoaPreenchimento.valor` e persistido em **reais inteiros** e convertido para
+  centavos nas comparacoes.
+- Deducoes de receita sao armazenadas com valor negativo e
+  `eh_deducao = true`.
+- A soma das parametrizacoes de uma fonte nunca pode ultrapassar sua receita
+  liquida importada.
+
+### Autorizacao e escopo
+
+- **Admin** opera todo o ciclo orcamentario.
+- **Usuario principal** opera as subunidades editaveis de sua unidade.
+- **Usuario de fundo** fica limitado a sua propria subunidade.
+- **Obras** opera somente linhas classificadas como obras e respeita as cotas da
+  fonte 1708.
+
+---
+
 ## Como Rodar o Projeto
 
 Pre-requisitos: PHP 8.3+, Composer, Node.js + npm e um banco MySQL (ou SQLite).
@@ -60,7 +138,7 @@ composer test        # ou: php artisan test
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
 | **Administrador** | Secretaria de Planejamento. Cria orcamentos, importa dados, parametriza, faz cortes, gera relatorios globais |
 | **Usuario**       | Secretarias municipais. Preenche LOA, gerencia metas/acoes, envia orcamento, gera relatorios da sua unidade  |
-| **Obras**         | Setor de Obras. Painel somente-leitura das obras de TODAS as secretarias (naturezas 4.4.x.51 / 4.4.x.61), na LOA em elaboracao e nas LOAs historicas, com filtros e impressao |
+| **Obras**         | Setor de Obras. Consulta, cria, edita, remove, corta e aplica aditivos nas obras permitidas; tambem consulta LOAs historicas e gera impressoes |
 
 
 ---
@@ -129,7 +207,7 @@ erDiagram
 
 **Autenticacao e Usuarios**
 
-- `users`: id, name, email, phone, password, role (admin/usuario), unidade_id, nome_secretario, active
+- `users`: id, name, email, username, phone, password, unidade_id, subunidade_id, is_principal, nome_secretario, active. Os papeis sao mantidos pelo `spatie/laravel-permission`.
 
 **Estrutura Organizacional**
 
@@ -162,7 +240,7 @@ erDiagram
 
 - `regras_fonte`: id, orcamento_id, fonte_origem, fonte_destino (ex: 2500 -> 1500). Pre-populado com as 7 substituicoes conhecidas.
 - `fonte_unidade_restricoes`: id, orcamento_id, fonte_recurso_inicio, fonte_recurso_fim, unidade_id, subunidade_id (ex: fontes 540-599 restritas a unidade 7)
-- `parametrizacoes_secretaria`: id, orcamento_id, unidade_id, subunidade_id, fonte_id, classificacao (custeio/pessoal/investimento/terceirizacao), percentual_anterior, valor_liberado
+- `parametrizacoes_secretaria`: id, orcamento_id, unidade_id, subunidade_id, fonte_id, classificacao, percentual_anterior, valor_liberado. Em unidades com varias subunidades, `subunidade_id = null` representa o orcamento livre compartilhado.
 - `regras_percentual`: id, orcamento_id, descricao, fonte_id, unidade_id, percentual, tipo (obrigatorio/referencia)
 
 **Preenchimento LOA**
@@ -216,7 +294,8 @@ app/
       LoasRecentes.php
       ConsultarLoasHistoricas.php
     Obras/
-      PainelObras.php              -- painel consolidado de obras (todas as secretarias)
+      PainelObras.php              -- consulta e CRUD das obras da LOA
+      CortesObras.php              -- cortes e aditivos nas linhas de obras
     Concerns/EnforceLoaEditavel.php
     Forms/LoginForm.php
     Actions/Logout.php
@@ -228,7 +307,7 @@ app/
     NaturezaClassificacaoService.php
     EnvioResumoService.php
     FonteVisibilidadeService.php
-    ObrasConsultaService.php        -- consultas do painel de obras (elaboracao + historicas)
+    ObrasConsultaService.php        -- consultas e cotas 85%/15% da fonte 1708
   Imports/                        -- Classes maatwebsite/excel (ReceitaImport, DespesaImport)
   Support/                        -- Helpers e validadores (ex.: ImportacaoDadoValidator)
 ```
@@ -242,7 +321,7 @@ flowchart TD
     A[Admin cria Orcamento LOA/PPA] --> B[Importa Receita via Excel]
     B --> C[Importa Despesa via Excel]
     C --> D[Parametriza Fontes e Naturezas]
-    D --> E[Define valores por Secretaria]
+    D --> E[Define cotas especificas e orcamento livre]
     E --> F[Define prazos]
     F --> G[Libera para preenchimento]
     G --> H[Usuarios preenchem LOA]
@@ -278,18 +357,28 @@ Estas regras devem ser implementadas como **Services** e **Validation Rules**:
 
 **Percentuais Obrigatorios**
 9. 15% fonte 1500 -> Saude, 25% fonte 1500 -> Educacao
-10. 15% receita CFEM -> Fundo de Desenvolvimento Economico (unidade 17, sub 1)
+10. Na fonte 1708, 85% ficam disponiveis para obras em geral e 15% sao
+reservados ao Fundo Municipal de Desenvolvimento Economico (unidade 17, sub 1)
+
+**Orcamento Livre Compartilhado**
+11. Disponivel apenas para unidades com mais de uma subunidade
+12. O valor e um saldo unico por fonte e classificacao, visivel a todas as
+subunidades da unidade
+13. Cada subunidade consome primeiro sua cota especifica; o excedente consome o
+saldo livre compartilhado
+14. O consumo compartilhado e exibido separadamente por fonte e por
+fundo/subunidade
 
 **Validacoes de Preenchimento**
-11. Apenas valores inteiros (sem centavos). Validacao `integer` em todos os campos monetarios
-12. Natureza+Fonte unica por acao (nao permitir duplicatas)
-13. Fontes no dropdown filtradas conforme restricoes da secretaria/subunidade do usuario
-14. Detalhamento de fonte: apenas para Saude e Educacao
+15. Apenas valores inteiros (sem centavos) nas linhas de preenchimento
+16. Natureza+Fonte unica por acao (nao permitir duplicatas)
+17. Fontes no dropdown filtradas conforme restricoes da secretaria/subunidade do usuario
+18. Detalhamento de fonte: apenas para Saude e Educacao
 
 **Gestao de Acoes**
-15. Acoes excluidas: soft delete com sinalizacao vermelha em Metas e Acoes, ocultadas na tabela de preenchimento
-16. Acoes novas: codigo em branco (gerado posteriormente pelo GOVBR), sinalizacao visual "NOVA ACAO"
-17. Acoes editadas: registrar nome anterior, sinalizar que houve alteracao
+19. Acoes excluidas: soft delete com sinalizacao vermelha em Metas e Acoes, ocultadas na tabela de preenchimento
+20. Acoes novas: codigo em branco (gerado posteriormente pelo GOVBR), sinalizacao visual "NOVA ACAO"
+21. Acoes editadas: registrar nome anterior, sinalizar que houve alteracao
 
 ---
 
@@ -350,10 +439,12 @@ Autenticacao (`/login`, etc.) fornecida pelo Laravel Breeze em `routes/auth.php`
 
 ## Seeders Iniciais (dados reais do municipio)
 
-Na Fase 2, os seeders devem importar diretamente dos arquivos Excel em `Documentos/`:
+Os seeders atuais carregam os dados-base versionados em
+`database/seeders/data/`:
 
-- **UnidadeSeeder**: 28 unidades (codigos 1 a 26 + Camara codigos 1 e 2)
-- **SubunidadeSeeder**: 31 subunidades vinculadas as unidades
+- **UnidadeSeeder**: unidades e subunidades validas da estrutura municipal. A
+  Procuradoria (unidade 2) possui somente a subunidade 0; estruturas da Camara
+  nao fazem parte da LOA municipal.
 - **ProgramaSeeder**: 45 programas (codigos 31 a 999)
 - **AcaoSeeder**: 257 acoes vinculadas a programas, unidades e subunidades
 - **NaturezaSeeder**: 46+ naturezas com classificacao e grupo (do `informacoes.xlsx`)
