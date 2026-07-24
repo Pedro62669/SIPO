@@ -177,9 +177,15 @@ class Parametrizacao extends Component
         ];
 
         if ($umaUnidade) {
+            $unidadeId = (int) $this->restricaoUnidadeIds[0];
+            $regraSubunidade = Rule::exists('subunidades', 'id')->where('unidade_id', $unidadeId);
+            if ($this->unidadeEhProcuradoria($unidadeId)) {
+                $regraSubunidade->where('codigo', 0);
+            }
+
             $rules['restricaoSubunidadeId'] = [
                 'nullable',
-                Rule::exists('subunidades', 'id')->where('unidade_id', $this->restricaoUnidadeIds[0]),
+                $regraSubunidade,
             ];
         }
 
@@ -212,10 +218,16 @@ class Parametrizacao extends Component
     public function addParametrizacao(): void
     {
         $quantidadeSubunidades = $this->paramUnidadeId
-            ? Subunidade::where('unidade_id', $this->paramUnidadeId)->count()
+            ? $this->subunidadesValidasQuery($this->paramUnidadeId)->count()
             : 0;
         $unidadeTemSubunidades = $quantidadeSubunidades > 0;
         $orcamentoLivre = $this->paramSubunidadeId === self::ORCAMENTO_LIVRE;
+        $regraSubunidade = Rule::exists('subunidades', 'id')
+            ->where('unidade_id', $this->paramUnidadeId);
+
+        if ($this->unidadeEhProcuradoria($this->paramUnidadeId)) {
+            $regraSubunidade->where('codigo', 0);
+        }
 
         if ($orcamentoLivre && $quantidadeSubunidades <= 1) {
             $this->addError(
@@ -232,7 +244,7 @@ class Parametrizacao extends Component
                 $unidadeTemSubunidades ? 'required' : 'nullable',
                 $orcamentoLivre
                     ? Rule::in([self::ORCAMENTO_LIVRE])
-                    : Rule::exists('subunidades', 'id')->where('unidade_id', $this->paramUnidadeId),
+                    : $regraSubunidade,
             ],
             'paramFonteId' => 'required|exists:fontes_recurso,id',
             'paramClassificacao' => ['required', Rule::enum(ParametrizacaoClassificacao::class)],
@@ -297,7 +309,7 @@ class Parametrizacao extends Component
         $this->editingParametrizacaoId = $parametrizacao->id;
         $this->paramUnidadeId = $parametrizacao->unidade_id;
         $this->paramSubunidadeId = $parametrizacao->subunidade_id
-            ?? (Subunidade::where('unidade_id', $parametrizacao->unidade_id)->count() > 1
+            ?? ($this->subunidadesValidasQuery($parametrizacao->unidade_id)->count() > 1
                 ? self::ORCAMENTO_LIVRE
                 : null);
         $this->paramFonteId = $parametrizacao->fonte_id;
@@ -388,6 +400,21 @@ class Parametrizacao extends Component
         return is_numeric($this->paramSubunidadeId)
             ? (int) $this->paramSubunidadeId
             : null;
+    }
+
+    private function unidadeEhProcuradoria(?int $unidadeId): bool
+    {
+        return $unidadeId
+            && (int) Unidade::whereKey($unidadeId)->value('codigo') === 2;
+    }
+
+    private function subunidadesValidasQuery(int $unidadeId)
+    {
+        return Subunidade::where('unidade_id', $unidadeId)
+            ->when(
+                $this->unidadeEhProcuradoria($unidadeId),
+                fn ($query) => $query->where('codigo', 0)
+            );
     }
 
     // --- Prazos ---
@@ -537,11 +564,11 @@ class Parametrizacao extends Component
     {
         // A subunidade só é oferecida quando há exatamente uma secretaria selecionada.
         $subunidadesRestricao = count($this->restricaoUnidadeIds) === 1
-            ? Subunidade::where('unidade_id', $this->restricaoUnidadeIds[0])->orderBy('codigo')->get()
+            ? $this->subunidadesValidasQuery((int) $this->restricaoUnidadeIds[0])->orderBy('codigo')->get()
             : collect();
 
         $subunidadesParam = $this->paramUnidadeId
-            ? Subunidade::where('unidade_id', $this->paramUnidadeId)->orderBy('codigo')->get()
+            ? $this->subunidadesValidasQuery($this->paramUnidadeId)->orderBy('codigo')->get()
             : collect();
 
         $fontes = FonteRecurso::orderBy('codigo')->get();

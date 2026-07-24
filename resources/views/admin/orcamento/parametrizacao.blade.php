@@ -6,7 +6,10 @@
 
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            <livewire:admin.parametrizacao :orcamento-id="$orcamentoId" />
+            <livewire:admin.parametrizacao
+                :orcamento-id="$orcamentoId"
+                :key="'parametrizacao-'.$orcamentoId.'-v3'"
+            />
         </div>
     </div>
 </x-app-layout>

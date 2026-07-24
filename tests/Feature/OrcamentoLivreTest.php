@@ -74,6 +74,34 @@ class OrcamentoLivreTest extends TestCase
         ]);
     }
 
+    public function test_procuradoria_exibe_somente_a_subunidade_zero_sem_orcamento_livre(): void
+    {
+        $procuradoria = Unidade::create([
+            'codigo' => 2,
+            'descricao' => 'PROCURADORIA JURIDICA DO MUNICIPIO',
+        ]);
+        Subunidade::create([
+            'unidade_id' => $procuradoria->id,
+            'codigo' => 0,
+            'descricao' => 'PROCURADORIA JURIDICA DO MUNICIPIO',
+        ]);
+        Subunidade::create([
+            'unidade_id' => $procuradoria->id,
+            'codigo' => 1,
+            'descricao' => 'DEPTO DE PESSOAL',
+        ]);
+        $orcamento = $this->criarOrcamento();
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        Livewire::actingAs($admin)
+            ->test(Parametrizacao::class, ['orcamentoId' => $orcamento->id])
+            ->set('paramUnidadeId', $procuradoria->id)
+            ->assertSee('0 — PROCURADORIA JURIDICA DO MUNICIPIO')
+            ->assertDontSee('DEPTO DE PESSOAL')
+            ->assertDontSee('ORÇAMENTO LIVRE');
+    }
+
     public function test_saldo_livre_e_compartilhado_entre_as_subunidades(): void
     {
         [$unidade, $subA, $subB] = $this->criarUnidadeComDuasSubunidades();
