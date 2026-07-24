@@ -144,6 +144,38 @@
                 </div>
                 <div class="mt-5 border-t border-violet-200 pt-4">
                     <h5 class="mb-3 text-xs font-bold uppercase tracking-wide text-violet-900">
+                        Fontes de recurso do orçamento livre
+                    </h5>
+                    <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        @foreach ($resumoOrcamentoLivre['por_fonte'] as $consumoFonte)
+                            <div class="rounded-md border border-violet-200 bg-white/80 p-3">
+                                <p class="text-xs font-semibold text-gray-800">{{ $consumoFonte['label'] }}</p>
+                                <div class="mt-2 grid grid-cols-3 gap-3 text-xs">
+                                    <div>
+                                        <span class="block text-gray-500">Liberado</span>
+                                        <strong class="text-gray-800">
+                                            R$ {{ number_format($consumoFonte['liberado_centavos'] / 100, 2, ',', '.') }}
+                                        </strong>
+                                    </div>
+                                    <div>
+                                        <span class="block text-gray-500">Gasto</span>
+                                        <strong class="text-violet-900">
+                                            R$ {{ number_format($consumoFonte['consumido_centavos'] / 100, 2, ',', '.') }}
+                                        </strong>
+                                    </div>
+                                    <div>
+                                        <span class="block text-gray-500">Saldo</span>
+                                        <strong class="text-emerald-700">
+                                            R$ {{ number_format($consumoFonte['saldo_centavos'] / 100, 2, ',', '.') }}
+                                        </strong>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="mt-5 border-t border-violet-200 pt-4">
+                    <h5 class="mb-3 text-xs font-bold uppercase tracking-wide text-violet-900">
                         Gasto do orçamento livre por fundo/subunidade
                     </h5>
                     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">

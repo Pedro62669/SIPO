@@ -944,6 +944,13 @@ class PreencherLoa extends Component
      *     consumido_centavos: int,
      *     saldo_centavos: int,
      *     percentual: int,
+     *     por_fonte: array<int, array{
+     *         label: string,
+     *         liberado_centavos: int,
+     *         consumido_centavos: int,
+     *         saldo_centavos: int,
+     *         percentual: int
+     *     }>,
      *     por_subunidade: array<int, array{label: string, consumido_centavos: int, percentual: int}>
      * }
      */
@@ -954,6 +961,7 @@ class PreencherLoa extends Component
             'consumido_centavos' => 0,
             'saldo_centavos' => 0,
             'percentual' => 0,
+            'por_fonte' => [],
             'por_subunidade' => [],
         ];
 
@@ -1017,11 +1025,17 @@ class PreencherLoa extends Component
 
         $consumido = 0;
         $consumidoPorSubunidade = [];
+        $consumidoPorFonte = [];
+        $liberadoPorFonte = [];
         foreach ($livrePorBucket as $bucket => $valorLivre) {
+            [$fonteId] = explode('|', $bucket, 2);
+            $fonteId = (int) $fonteId;
+            $liberadoPorFonte[$fonteId] = ($liberadoPorFonte[$fonteId] ?? 0) + (int) $valorLivre;
             $dedicados = $dedicadoPorBucket->get($bucket, collect());
             foreach ($usadoPorBucket[$bucket] ?? [] as $subunidadeId => $usado) {
                 $gastoLivre = max(0, $usado - (int) $dedicados->get($subunidadeId, 0));
                 $consumido += $gastoLivre;
+                $consumidoPorFonte[$fonteId] = ($consumidoPorFonte[$fonteId] ?? 0) + $gastoLivre;
                 $consumidoPorSubunidade[$subunidadeId] =
                     ($consumidoPorSubunidade[$subunidadeId] ?? 0) + $gastoLivre;
             }
@@ -1041,12 +1055,34 @@ class PreencherLoa extends Component
                     : 0,
             ])
             ->all();
+        $fontes = FonteRecurso::whereIn('id', array_keys($liberadoPorFonte))
+            ->get()
+            ->keyBy('id');
+        $porFonte = collect($liberadoPorFonte)
+            ->map(function (int $valorLiberado, int $fonteId) use ($fontes, $consumidoPorFonte) {
+                $fonte = $fontes->get($fonteId);
+                $valorConsumido = (int) ($consumidoPorFonte[$fonteId] ?? 0);
+
+                return [
+                    'label' => trim(($fonte?->codigo ?? '—').' — '.($fonte?->descricao ?? 'Fonte não encontrada')),
+                    'liberado_centavos' => $valorLiberado,
+                    'consumido_centavos' => $valorConsumido,
+                    'saldo_centavos' => max(0, $valorLiberado - $valorConsumido),
+                    'percentual' => $valorLiberado > 0
+                        ? (int) round(($valorConsumido / $valorLiberado) * 100)
+                        : 0,
+                ];
+            })
+            ->sortBy('label')
+            ->values()
+            ->all();
 
         return [
             'liberado_centavos' => $liberado,
             'consumido_centavos' => $consumido,
             'saldo_centavos' => $saldo,
             'percentual' => $liberado > 0 ? (int) round(($consumido / $liberado) * 100) : 0,
+            'por_fonte' => $porFonte,
             'por_subunidade' => $porSubunidade,
         ];
     }
@@ -1118,6 +1154,7 @@ class PreencherLoa extends Component
                 'consumido_centavos' => 0,
                 'saldo_centavos' => 0,
                 'percentual' => 0,
+                'por_fonte' => [],
                 'por_subunidade' => [],
             ];
 

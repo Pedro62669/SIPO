@@ -166,6 +166,11 @@ class OrcamentoLivreTest extends TestCase
                     && $resumo['consumido_centavos'] === 70_000
                     && $resumo['saldo_centavos'] === 30_000
                     && $resumo['percentual'] === 70
+                    && count($resumo['por_fonte']) === 1
+                    && str_starts_with($resumo['por_fonte'][0]['label'], '1500 —')
+                    && $resumo['por_fonte'][0]['liberado_centavos'] === 100_000
+                    && $resumo['por_fonte'][0]['consumido_centavos'] === 70_000
+                    && $resumo['por_fonte'][0]['saldo_centavos'] === 30_000
                     && collect($resumo['por_subunidade'])
                         ->pluck('consumido_centavos')
                         ->sort()
@@ -187,6 +192,8 @@ class OrcamentoLivreTest extends TestCase
                 fn (array $resumo) => $resumo['consumido_centavos'] === 100_000
                     && $resumo['saldo_centavos'] === 0
                     && $resumo['percentual'] === 100
+                    && $resumo['por_fonte'][0]['consumido_centavos'] === 100_000
+                    && $resumo['por_fonte'][0]['saldo_centavos'] === 0
                     && collect($resumo['por_subunidade'])
                         ->pluck('consumido_centavos')
                         ->sort()
