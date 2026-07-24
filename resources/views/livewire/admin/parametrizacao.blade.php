@@ -329,7 +329,10 @@
                             @error('paramUnidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            @php $unidadeTemSub = $subunidadesParam->isNotEmpty(); @endphp
+                            @php
+                                $unidadeTemSub = $subunidadesParam->isNotEmpty();
+                                $unidadeTemMultiplasSub = $subunidadesParam->count() > 1;
+                            @endphp
                             <label class="block text-sm font-medium text-gray-700">
                                 Subunidade
                                 @if ($unidadeTemSub)
@@ -344,11 +347,20 @@
                                 @else
                                     <option value="">Nenhuma</option>
                                 @endif
+                                @if ($unidadeTemMultiplasSub)
+                                    <option value="{{ \App\Livewire\Admin\Parametrizacao::ORCAMENTO_LIVRE }}">
+                                        ORÇAMENTO LIVRE — compartilhado por todas as subunidades
+                                    </option>
+                                @endif
                                 @foreach ($subunidadesParam as $s)
                                     <option value="{{ $s->id }}">{{ $s->rotulo }}</option>
                                 @endforeach
                             </select>
-                            @if ($unidadeTemSub)
+                            @if ($paramSubunidadeId === \App\Livewire\Admin\Parametrizacao::ORCAMENTO_LIVRE)
+                                <p class="mt-1 text-xs font-medium text-emerald-700">
+                                    Saldo único compartilhado: o uso de qualquer subunidade reduz o valor disponível para todas.
+                                </p>
+                            @elseif ($unidadeTemSub)
                                 <p class="mt-1 text-xs text-gray-500">Esta secretaria tem subunidades — selecione uma para o valor não ficar órfão.</p>
                             @endif
                             @error('paramSubunidadeId') <span class="text-red-600 text-xs">{{ $message }}</span> @enderror
@@ -478,8 +490,10 @@
                                         <td class="px-4 py-2">
                                             @if ($p->subunidade)
                                                 {{ $p->subunidade->rotulo }}
+                                            @elseif ($p->unidade?->subunidades->count() > 1)
+                                                <span class="font-medium text-emerald-700">ORÇAMENTO LIVRE</span>
                                             @else
-                                                <span class="text-gray-400">—</span>
+                                                <span class="text-gray-500">Unidade inteira</span>
                                             @endif
                                         </td>
                                         <td class="px-4 py-2">{{ $p->fonte?->codigo }} — {{ $p->fonte?->descricao }}</td>

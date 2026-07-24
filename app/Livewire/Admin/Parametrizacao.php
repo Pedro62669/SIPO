@@ -23,6 +23,8 @@ use Livewire\Component;
 
 class Parametrizacao extends Component
 {
+    public const ORCAMENTO_LIVRE = 'orcamento_livre';
+
     public int $orcamentoId;
 
     public string $activeTab = 'fontes';
@@ -45,7 +47,7 @@ class Parametrizacao extends Component
     // Parametrização da secretaria
     public ?int $paramUnidadeId = null;
 
-    public ?int $paramSubunidadeId = null;
+    public int|string|null $paramSubunidadeId = null;
 
     public ?int $paramFonteId = null;
 
@@ -209,17 +211,28 @@ class Parametrizacao extends Component
     // --- Parametrizacao Secretaria ---
     public function addParametrizacao(): void
     {
-        // Se a unidade tem subunidades, a parametrização precisa ser atribuída a uma delas.
-        // Caso contrário, o valor sem subunidade fica "órfão": entra no total da unidade
-        // mas não aparece em nenhuma tela de preenchimento.
-        $unidadeTemSubunidades = $this->paramUnidadeId
-            && Subunidade::where('unidade_id', $this->paramUnidadeId)->exists();
+        $quantidadeSubunidades = $this->paramUnidadeId
+            ? Subunidade::where('unidade_id', $this->paramUnidadeId)->count()
+            : 0;
+        $unidadeTemSubunidades = $quantidadeSubunidades > 0;
+        $orcamentoLivre = $this->paramSubunidadeId === self::ORCAMENTO_LIVRE;
+
+        if ($orcamentoLivre && $quantidadeSubunidades <= 1) {
+            $this->addError(
+                'paramSubunidadeId',
+                'Orçamento livre só pode ser usado por unidades com mais de uma subunidade.'
+            );
+
+            return;
+        }
 
         $this->validate([
             'paramUnidadeId' => 'required|exists:unidades,id',
             'paramSubunidadeId' => [
                 $unidadeTemSubunidades ? 'required' : 'nullable',
-                Rule::exists('subunidades', 'id')->where('unidade_id', $this->paramUnidadeId),
+                $orcamentoLivre
+                    ? Rule::in([self::ORCAMENTO_LIVRE])
+                    : Rule::exists('subunidades', 'id')->where('unidade_id', $this->paramUnidadeId),
             ],
             'paramFonteId' => 'required|exists:fontes_recurso,id',
             'paramClassificacao' => ['required', Rule::enum(ParametrizacaoClassificacao::class)],
@@ -258,7 +271,7 @@ class Parametrizacao extends Component
         $dados = [
             'orcamento_id' => $this->orcamentoId,
             'unidade_id' => $this->paramUnidadeId,
-            'subunidade_id' => $this->paramSubunidadeId,
+            'subunidade_id' => $orcamentoLivre ? null : $this->subunidadeParametrizacaoId(),
             'fonte_id' => $this->paramFonteId,
             'classificacao' => $this->paramClassificacao,
             'percentual_anterior' => $this->paramPercentualAnterior,
@@ -283,7 +296,10 @@ class Parametrizacao extends Component
 
         $this->editingParametrizacaoId = $parametrizacao->id;
         $this->paramUnidadeId = $parametrizacao->unidade_id;
-        $this->paramSubunidadeId = $parametrizacao->subunidade_id;
+        $this->paramSubunidadeId = $parametrizacao->subunidade_id
+            ?? (Subunidade::where('unidade_id', $parametrizacao->unidade_id)->count() > 1
+                ? self::ORCAMENTO_LIVRE
+                : null);
         $this->paramFonteId = $parametrizacao->fonte_id;
         $this->paramClassificacao = $parametrizacao->classificacao->value;
         $this->paramPercentualAnterior = $parametrizacao->percentual_anterior !== null
@@ -340,7 +356,7 @@ class Parametrizacao extends Component
         $resultado = app(ExercicioAnteriorService::class)->buscar(
             $orcamento,
             $this->paramUnidadeId,
-            $this->paramSubunidadeId,
+            $this->subunidadeParametrizacaoId(),
             $this->paramFonteId,
             $this->paramClassificacao
         );
@@ -365,6 +381,13 @@ class Parametrizacao extends Component
         $this->paramValorLiberado = (int) round(
             $this->paramValorExercicioAnteriorCentavos * (1 + ($percentual / 100))
         );
+    }
+
+    private function subunidadeParametrizacaoId(): ?int
+    {
+        return is_numeric($this->paramSubunidadeId)
+            ? (int) $this->paramSubunidadeId
+            : null;
     }
 
     // --- Prazos ---
@@ -527,7 +550,7 @@ class Parametrizacao extends Component
         $fontesParametrizacao = $this->aplicarRestricoesFonteUnidade(
             $fontesParametrizacao,
             $this->paramUnidadeId,
-            $this->paramSubunidadeId
+            $this->subunidadeParametrizacaoId()
         );
         $svc = app(ReceitaDisponivelService::class);
         $totReceitaCentavos = $svc->totalReceitaCentavosOrcamento($this->orcamentoId);
@@ -547,7 +570,7 @@ class Parametrizacao extends Component
         $jaLiberado = $orcamento->status === OrcamentoStatus::Aberto;
 
         $parametrizacoes = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
-            ->with(['unidade', 'subunidade', 'fonte'])
+            ->with(['unidade.subunidades', 'subunidade', 'fonte'])
             ->get();
 
         $unidadesParametrizadas = $parametrizacoes

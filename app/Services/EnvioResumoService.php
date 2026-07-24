@@ -106,6 +106,7 @@ class EnvioResumoService
      */
     public function valoresPorFundo(int $orcamentoId, int $unidadeId): Collection
     {
+        $unidadeTemOrcamentoLivre = Subunidade::where('unidade_id', $unidadeId)->count() > 1;
         $params = ParametrizacaoSecretaria::where('orcamento_id', $orcamentoId)
             ->where('unidade_id', $unidadeId)
             ->get();
@@ -142,7 +143,7 @@ class EnvioResumoService
         $keys = collect(array_keys($liberado + $preenchido))->unique()->values();
         $subunidades = Subunidade::whereIn('id', $keys->filter())->get()->keyBy('id');
 
-        return $keys->map(function ($key) use ($liberado, $preenchido, $detalhe, $subunidades, $fontes) {
+        return $keys->map(function ($key) use ($liberado, $preenchido, $detalhe, $subunidades, $fontes, $unidadeTemOrcamentoLivre) {
             $sub = $key ? $subunidades->get($key) : null;
             $lib = (int) ($liberado[$key] ?? 0);
             $pre = (int) ($preenchido[$key] ?? 0);
@@ -168,7 +169,8 @@ class EnvioResumoService
 
             return [
                 'subunidade_id' => $key ?: null,
-                'label' => $sub?->rotulo ?? 'Geral da secretaria (sem subunidade)',
+                'label' => $sub?->rotulo
+                    ?? ($unidadeTemOrcamentoLivre ? 'ORÇAMENTO LIVRE (compartilhado)' : 'Geral da secretaria'),
                 'is_fundo' => (bool) $sub?->is_fundo,
                 'liberado_centavos' => $lib,
                 'preenchido_centavos' => $pre,

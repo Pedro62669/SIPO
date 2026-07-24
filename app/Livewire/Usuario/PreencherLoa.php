@@ -800,13 +800,26 @@ class PreencherLoa extends Component
             && $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $geral, $subunidadeId);
     }
 
-    /** Soma do valor liberado para a classificação exata (precedência subunidade > geral-null). */
+    /**
+     * Soma o valor específico da subunidade e o orçamento livre da unidade.
+     * Para unidades com uma única subunidade, preserva o comportamento anterior
+     * de usar a parametrização específica ou, na ausência dela, a linha nula.
+     */
     private function somaLiberadoExata(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): int
     {
         $base = ParametrizacaoSecretaria::where('orcamento_id', $orcamentoId)
             ->where('unidade_id', $unidadeId)
             ->where('fonte_id', $fonteId)
             ->where('classificacao', $classificacaoSlug);
+
+        if ($subunidadeId && $this->unidadeTemOrcamentoLivre($unidadeId)) {
+            return (int) (clone $base)
+                ->where(function ($query) use ($subunidadeId) {
+                    $query->whereNull('subunidade_id')
+                        ->orWhere('subunidade_id', $subunidadeId);
+                })
+                ->sum('valor_liberado');
+        }
 
         if ($subunidadeId && (clone $base)->where('subunidade_id', $subunidadeId)->exists()) {
             return (int) (clone $base)->where('subunidade_id', $subunidadeId)->sum('valor_liberado');
@@ -847,22 +860,78 @@ class PreencherLoa extends Component
 
     private function totalPreenchidoCentavos(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $excluirLinhaId = null, ?int $subunidadeId = null): int
     {
+        $classificacaoBucket = $this->usaBucketGeral(
+            $orcamentoId,
+            $unidadeId,
+            $fonteId,
+            $classificacaoSlug,
+            $subunidadeId
+        )
+            ? ParametrizacaoClassificacao::Geral->value
+            : $classificacaoSlug;
+
         $query = LoaPreenchimento::where('orcamento_id', $orcamentoId)
             ->where('unidade_id', $unidadeId)
             ->where('fonte_id', $fonteId)
-            ->when($subunidadeId, fn ($q) => $q->where('subunidade_id', $subunidadeId))
             ->when($excluirLinhaId, fn ($q) => $q->where('id', '!=', $excluirLinhaId));
 
         // No bucket 'geral' a fonte tem um único pool para todas as classificações.
-        if ($this->usaBucketGeral($orcamentoId, $unidadeId, $fonteId, $classificacaoSlug, $subunidadeId)) {
-            return (int) $query->sum('valor') * 100;
+        if ($classificacaoBucket !== ParametrizacaoClassificacao::Geral->value) {
+            $naturezaIds = app(NaturezaClassificacaoService::class)
+                ->naturezasPorClassificacao($classificacaoBucket)
+                ->pluck('id');
+            $query->whereIn('natureza_id', $naturezaIds);
         }
 
-        $naturezaIds = app(NaturezaClassificacaoService::class)
-            ->naturezasPorClassificacao($classificacaoSlug)
-            ->pluck('id');
+        $usadoPorSubunidade = $query
+            ->selectRaw('subunidade_id, SUM(valor) as total')
+            ->groupBy('subunidade_id')
+            ->get()
+            ->mapWithKeys(fn ($linha) => [
+                (int) ($linha->subunidade_id ?? 0) => (int) $linha->total * 100,
+            ]);
+        $chaveSubunidadeAtual = (int) ($subunidadeId ?? 0);
+        $usadoAtual = (int) $usadoPorSubunidade->get($chaveSubunidadeAtual, 0);
 
-        return (int) $query->whereIn('natureza_id', $naturezaIds)->sum('valor') * 100;
+        if (! $subunidadeId || ! $this->unidadeTemOrcamentoLivre($unidadeId)) {
+            return $usadoAtual;
+        }
+
+        $parametrizacoes = ParametrizacaoSecretaria::where('orcamento_id', $orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->where('fonte_id', $fonteId)
+            ->where('classificacao', $classificacaoBucket)
+            ->get(['subunidade_id', 'valor_liberado']);
+
+        $orcamentoLivre = (int) $parametrizacoes
+            ->whereNull('subunidade_id')
+            ->sum('valor_liberado');
+
+        if ($orcamentoLivre <= 0) {
+            return $usadoAtual;
+        }
+
+        $dedicadoPorSubunidade = $parametrizacoes
+            ->whereNotNull('subunidade_id')
+            ->groupBy('subunidade_id')
+            ->map(fn ($linhas) => (int) $linhas->sum('valor_liberado'));
+
+        // Cada subunidade consome primeiro sua cota específica; somente o
+        // excedente reduz o saldo livre compartilhado.
+        $consumidoDoLivre = (int) $usadoPorSubunidade->sum(
+            fn (int $usado, int $subId) => max(
+                0,
+                $usado - (int) $dedicadoPorSubunidade->get($subId, 0)
+            )
+        );
+        $dedicadoAtual = (int) $dedicadoPorSubunidade->get($chaveSubunidadeAtual, 0);
+
+        return min($usadoAtual, $dedicadoAtual) + $consumidoDoLivre;
+    }
+
+    private function unidadeTemOrcamentoLivre(int $unidadeId): bool
+    {
+        return Subunidade::where('unidade_id', $unidadeId)->count() > 1;
     }
 
     private function getFilteredFontes()
@@ -947,15 +1016,30 @@ class PreencherLoa extends Component
                 ->where('subunidade_id', $this->subunidadeId)
                 ->sum('valor');
 
-            // Usa parametrizações específicas da subunidade quando existem; caso contrário, as gerais (null).
+            // Em unidades com várias subunidades, soma a cota específica ao
+            // orçamento livre (subunidade nula), que é compartilhado por todas.
             $hasSubParam = ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidade?->id)
                 ->where('subunidade_id', $this->subunidadeId)
                 ->exists();
+            $temOrcamentoLivre = $unidade
+                && $this->subunidadeId
+                && $this->unidadeTemOrcamentoLivre($unidade->id);
 
             $totalLiberadoCentavos = (int) ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
                 ->where('unidade_id', $unidade?->id)
-                ->when($hasSubParam, fn ($q) => $q->where('subunidade_id', $this->subunidadeId), fn ($q) => $q->whereNull('subunidade_id'))
+                ->when(
+                    $temOrcamentoLivre,
+                    fn ($q) => $q->where(function ($subQuery) {
+                        $subQuery->whereNull('subunidade_id')
+                            ->orWhere('subunidade_id', $this->subunidadeId);
+                    }),
+                    fn ($q) => $q->when(
+                        $hasSubParam,
+                        fn ($subQuery) => $subQuery->where('subunidade_id', $this->subunidadeId),
+                        fn ($subQuery) => $subQuery->whereNull('subunidade_id')
+                    )
+                )
                 ->sum('valor_liberado');
 
             $totalPreenchidoCentavos = $totalPreenchido * 100;
