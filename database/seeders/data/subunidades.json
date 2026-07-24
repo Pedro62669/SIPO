@@ -6,48 +6,8 @@
   },
   {
     "unidade_codigo": "2",
-    "codigo": "1",
-    "descricao": "DEPTO DE PESSOAL"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "2",
-    "descricao": "DEPTO ADMINISTRATIVO/CONTABIL"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "3",
-    "descricao": "CAC - CENTRO DE ATENÇÃO AO CIDADÃO"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "4",
-    "descricao": "PROCON"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "5",
-    "descricao": "ESCOLA DO LEGISLATIVO"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "6",
-    "descricao": "PROCURADORIA"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "7",
-    "descricao": "CPD - CENTRO DE PROCESSAMENTO DE DADOS"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "8",
-    "descricao": "DEPTO DE ZELADORIA"
-  },
-  {
-    "unidade_codigo": "2",
-    "codigo": "9",
-    "descricao": "DEPTO DE COMUNICAÇÃO"
+    "codigo": "0",
+    "descricao": "PROCURADORIA JURIDICA DO MUNICIPIO"
   },
   {
     "unidade_codigo": "1",
