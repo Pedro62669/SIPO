@@ -1032,10 +1032,14 @@ class PreencherLoa extends Component
         $consumidoPorSubunidade = [];
         $consumidoPorFonte = [];
         $liberadoPorFonte = [];
+        $classificacoesPorFonte = [];
         foreach ($livrePorBucket as $bucket => $valorLivre) {
-            [$fonteId] = explode('|', $bucket, 2);
+            [$fonteId, $classificacaoSlug] = explode('|', $bucket, 2);
             $fonteId = (int) $fonteId;
             $liberadoPorFonte[$fonteId] = ($liberadoPorFonte[$fonteId] ?? 0) + (int) $valorLivre;
+            // Guarda para qual classificação cada fonte do orçamento livre foi liberada.
+            $classificacoesPorFonte[$fonteId][$classificacaoSlug] =
+                ($classificacoesPorFonte[$fonteId][$classificacaoSlug] ?? 0) + (int) $valorLivre;
             $dedicados = $dedicadoPorBucket->get($bucket, collect());
             foreach ($usadoPorBucket[$bucket] ?? [] as $subunidadeId => $usado) {
                 $gastoLivre = max(0, $usado - (int) $dedicados->get($subunidadeId, 0));
@@ -1065,12 +1069,22 @@ class PreencherLoa extends Component
             ->get()
             ->keyBy('id');
         $porFonte = collect($liberadoPorFonte)
-            ->map(function (int $valorLiberado, int $fonteId) use ($fontes, $consumidoPorFonte) {
+            ->map(function (int $valorLiberado, int $fonteId) use ($fontes, $consumidoPorFonte, $classificacoesPorFonte) {
                 $fonte = $fontes->get($fonteId);
                 $valorConsumido = (int) ($consumidoPorFonte[$fonteId] ?? 0);
 
                 return [
                     'label' => trim(($fonte?->codigo ?? '—').' — '.($fonte?->descricao ?? 'Fonte não encontrada')),
+                    // Classificações para as quais este orçamento livre pode ser usado.
+                    'classificacoes' => collect($classificacoesPorFonte[$fonteId] ?? [])
+                        ->map(fn (int $valor, string $slug) => [
+                            'slug' => $slug,
+                            'label' => ParametrizacaoClassificacao::labelFor($slug),
+                            'liberado_centavos' => $valor,
+                        ])
+                        ->sortByDesc('liberado_centavos')
+                        ->values()
+                        ->all(),
                     'liberado_centavos' => $valorLiberado,
                     'consumido_centavos' => $valorConsumido,
                     'saldo_centavos' => max(0, $valorLiberado - $valorConsumido),

@@ -150,6 +150,16 @@
                         @foreach ($resumoOrcamentoLivre['por_fonte'] as $consumoFonte)
                             <div class="rounded-md border border-violet-200 bg-white/80 p-3">
                                 <p class="text-xs font-semibold text-gray-800">{{ $consumoFonte['label'] }}</p>
+                                @if (!empty($consumoFonte['classificacoes']))
+                                    <p class="mt-1 flex flex-wrap items-center gap-1">
+                                        <span class="text-[11px] text-gray-500">Liberado para:</span>
+                                        @foreach ($consumoFonte['classificacoes'] as $cls)
+                                            <span class="inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800">
+                                                {{ $cls['label'] }}
+                                            </span>
+                                        @endforeach
+                                    </p>
+                                @endif
                                 <div class="mt-2 grid grid-cols-3 gap-3 text-xs">
                                     <div>
                                         <span class="block text-gray-500">Liberado</span>
