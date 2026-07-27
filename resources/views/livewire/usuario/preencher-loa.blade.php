@@ -770,6 +770,14 @@
                                     R$ {{ number_format($saldoReais, 2, ',', '.') }}
                                 </p>
                             @endif
+                            @if (!empty($classificacoesLivreFonteModal) && ($saldoDisponivelModalCentavos === null || $saldoDisponivelModalCentavos <= 0))
+                                <p class="mt-1 flex flex-wrap items-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-xs text-violet-800">
+                                    <span>Esta fonte tem orçamento livre para:</span>
+                                    @foreach ($classificacoesLivreFonteModal as $cls)
+                                        <span class="inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-800">{{ $cls['label'] }}</span>
+                                    @endforeach
+                                </p>
+                            @endif
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Detalhamento</label>

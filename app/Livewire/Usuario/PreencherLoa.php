@@ -96,6 +96,15 @@ class PreencherLoa extends Component
     /** Saldo disponível (em centavos) para a combinação fonte+classificação selecionada no modal de nova linha. */
     public ?int $saldoDisponivelModalCentavos = null;
 
+    /**
+     * Classificações para as quais a fonte selecionada tem orçamento livre
+     * (nível unidade). Serve de dica no modal quando o saldo da classificação
+     * escolhida é R$ 0,00 mas há valor livre em outra classificação.
+     *
+     * @var list<array{slug: string, label: string}>
+     */
+    public array $classificacoesLivreFonteModal = [];
+
     public function mount(int $orcamentoId): void
     {
         $this->orcamentoId = $orcamentoId;
@@ -748,14 +757,19 @@ class PreencherLoa extends Component
 
     private function atualizarSaldoModal(): void
     {
-        if ($this->linhaClassificacao === '' || ! $this->fonteId) {
+        $unidadeId = auth()->user()->unidade_id;
+
+        if (! $this->fonteId || ! $unidadeId) {
             $this->saldoDisponivelModalCentavos = null;
+            $this->classificacoesLivreFonteModal = [];
 
             return;
         }
 
-        $unidadeId = auth()->user()->unidade_id;
-        if (! $unidadeId) {
+        // Dica: para quais classificações esta fonte tem orçamento livre.
+        $this->classificacoesLivreFonteModal = $this->classificacoesOrcamentoLivreDaFonte($unidadeId, (int) $this->fonteId);
+
+        if ($this->linhaClassificacao === '') {
             $this->saldoDisponivelModalCentavos = null;
 
             return;
@@ -764,6 +778,33 @@ class PreencherLoa extends Component
         $liberado = $this->valorLiberadoCentavos($this->orcamentoId, $unidadeId, (int) $this->fonteId, $this->linhaClassificacao, $this->subunidadeId);
         $preenchido = $this->totalPreenchidoCentavos($this->orcamentoId, $unidadeId, (int) $this->fonteId, $this->linhaClassificacao, null, $this->subunidadeId);
         $this->saldoDisponivelModalCentavos = $liberado - $preenchido;
+    }
+
+    /**
+     * Classificações (com valor > 0) para as quais a fonte tem orçamento livre
+     * — parametrização no nível da unidade (subunidade_id nula).
+     *
+     * @return list<array{slug: string, label: string}>
+     */
+    private function classificacoesOrcamentoLivreDaFonte(int $unidadeId, int $fonteId): array
+    {
+        if (! $this->unidadeTemOrcamentoLivre($unidadeId)) {
+            return [];
+        }
+
+        return ParametrizacaoSecretaria::where('orcamento_id', $this->orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->where('fonte_id', $fonteId)
+            ->whereNull('subunidade_id')
+            ->where('valor_liberado', '>', 0)
+            ->get()
+            ->groupBy(fn ($param) => $param->classificacao->value)
+            ->map(fn ($grupo, $slug) => [
+                'slug' => (string) $slug,
+                'label' => ParametrizacaoClassificacao::labelFor((string) $slug),
+            ])
+            ->values()
+            ->all();
     }
 
     private function valorLiberadoCentavos(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $subunidadeId = null): int
