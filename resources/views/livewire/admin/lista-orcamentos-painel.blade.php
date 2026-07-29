@@ -83,8 +83,7 @@
 
                                     @if ($orcamento->status === \App\Enums\OrcamentoStatus::Aberto)
                                         <button type="button"
-                                            wire:click="encerrar({{ $orcamento->id }})"
-                                            wire:confirm="Encerrar o orçamento {{ $orcamento->tipo->value }} {{ $orcamento->ano }}? Após o encerramento, nenhuma secretaria poderá editar ou enviar dados."
+                                            x-on:click="$dispatch('confirmar', { mensagem: @js('Encerrar o orçamento '.$orcamento->tipo->value.' '.$orcamento->ano.'? Após o encerramento, nenhuma secretaria poderá editar ou enviar dados.'), acao: () => $wire.encerrar({{ $orcamento->id }}) })"
                                             @disabled(!$podeEncerrar)
                                             @class([
                                                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium ring-1 ring-inset transition',
@@ -102,16 +101,16 @@
                                         </button>
                                     @endif
 
-                                    <button type="button"
-                                        wire:click="excluir({{ $orcamento->id }})"
-                                        wire:confirm="Excluir definitivamente o orçamento {{ $orcamento->tipo->value }} {{ $orcamento->ano }}? Receitas, despesas importadas, LOA, parametrizações e demais dados vinculados serão removidos."
+                                    <x-confirmar
+                                        acao="excluir({{ $orcamento->id }})"
+                                        mensagem="Excluir definitivamente o orçamento {{ $orcamento->tipo->value }} {{ $orcamento->ano }}? Receitas, despesas importadas, LOA, parametrizações e demais dados vinculados serão removidos."
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-red-50 text-red-700 text-xs font-medium ring-1 ring-inset ring-red-200 hover:bg-red-100 transition">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                                 d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" />
                                         </svg>
                                         Excluir
-                                    </button>
+                                    </x-confirmar>
                                 </div>
                             </td>
                         </tr>

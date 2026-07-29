@@ -250,12 +250,12 @@
                                             class="text-indigo-600 hover:text-indigo-800 font-medium text-xs mr-2">
                                             Editar
                                         </button>
-                                        <button type="button"
-                                            wire:click="excluirObra({{ $o->id }})"
-                                            wire:confirm="Remover esta obra da LOA? Esta ação não pode ser desfeita."
+                                        <x-confirmar
+                                            acao="excluirObra({{ $o->id }})"
+                                            mensagem="Remover esta obra da LOA? Esta ação não pode ser desfeita."
                                             class="text-red-600 hover:text-red-800 font-medium text-xs">
                                             Remover
-                                        </button>
+                                        </x-confirmar>
                                     </td>
                                 @endif
                             @endif

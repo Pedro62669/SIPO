@@ -368,9 +368,14 @@
                     ? 'Este orçamento já foi enviado anteriormente. Confirma o reenvio? A submissão anterior será sobrescrita.'
                     : '';
             @endphp
-            <button type="button" wire:click="enviar" wire:loading.attr="disabled"
+            <button type="button"
+                @if ($confirmReenvio)
+                    x-on:click="$dispatch('confirmar', { mensagem: @js($confirmReenvio), acao: () => $wire.enviar(), variante: 'primario' })"
+                @else
+                    wire:click="enviar"
+                @endif
+                wire:loading.attr="disabled"
                 @disabled(! $botaoHabilitado)
-                @if ($confirmReenvio) wire:confirm="{{ $confirmReenvio }}" @endif
                 title="{{ ! $preenchimentoCompleto ? 'Preencha todas as ações de todas as subunidades antes de enviar.' : '' }}"
                 class="inline-flex items-center px-6 py-3 {{ $jaEnviado ? 'bg-blue-600 hover:bg-blue-700' : 'bg-brand-primary hover:bg-brand-primary-dark' }} border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest disabled:opacity-50 disabled:cursor-not-allowed">
                 <span wire:loading.remove wire:target="enviar">{{ $textoBotao }}</span>

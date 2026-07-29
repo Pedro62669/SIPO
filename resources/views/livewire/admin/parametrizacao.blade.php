@@ -101,11 +101,11 @@
                                         <td class="px-4 py-2 font-mono">{{ $regra->fonte_origem }}</td>
                                         <td class="px-4 py-2 font-mono">{{ $regra->fonte_destino }}</td>
                                         <td class="px-4 py-2 text-right">
-                                            <button type="button" wire:click="deleteRegraFonte({{ $regra->id }})"
-                                                wire:confirm="Remover esta regra?"
+                                            <x-confirmar acao="deleteRegraFonte({{ $regra->id }})"
+                                                mensagem="Remover esta regra?"
                                                 class="text-red-600 hover:text-red-800 text-xs font-medium">
                                                 Excluir
-                                            </button>
+                                            </x-confirmar>
                                         </td>
                                     </tr>
                                 @empty
@@ -213,11 +213,11 @@
                                             @endif
                                         </td>
                                         <td class="px-4 py-2 text-right">
-                                            <button type="button" wire:click="deleteRestricaoFonte({{ $r->id }})"
-                                                wire:confirm="Remover esta restrição?"
+                                            <x-confirmar acao="deleteRestricaoFonte({{ $r->id }})"
+                                                mensagem="Remover esta restrição?"
                                                 class="text-red-600 hover:text-red-800 text-xs font-medium">
                                                 Excluir
-                                            </button>
+                                            </x-confirmar>
                                         </td>
                                     </tr>
                                 @empty
@@ -509,11 +509,11 @@
                                                 class="text-blue-600 hover:text-blue-800 text-xs font-medium mr-3">
                                                 Editar
                                             </button>
-                                            <button type="button" wire:click="deleteParametrizacao({{ $p->id }})"
-                                                wire:confirm="Remover esta parametrização?"
+                                            <x-confirmar acao="deleteParametrizacao({{ $p->id }})"
+                                                mensagem="Remover esta parametrização?"
                                                 class="text-red-600 hover:text-red-800 text-xs font-medium">
                                                 Excluir
-                                            </button>
+                                            </x-confirmar>
                                         </td>
                                     </tr>
                                 @empty
@@ -574,11 +574,11 @@
                                         <td class="px-4 py-2">{{ $pz->unidade?->codigo }} — {{ $pz->unidade?->descricao }}</td>
                                         <td class="px-4 py-2">{{ $pz->prazo_estendido->format('d/m/Y') }}</td>
                                         <td class="px-4 py-2 text-right">
-                                            <button type="button" wire:click="deletePrazo({{ $pz->id }})"
-                                                wire:confirm="Remover este prazo?"
+                                            <x-confirmar acao="deletePrazo({{ $pz->id }})"
+                                                mensagem="Remover este prazo?"
                                                 class="text-red-600 hover:text-red-800 text-xs font-medium">
                                                 Excluir
-                                            </button>
+                                            </x-confirmar>
                                         </td>
                                     </tr>
                                 @empty
@@ -617,11 +617,11 @@
                         Revise regras de fonte, restrições, valores e prazos antes de liberar.
                     </p>
                     <div class="pt-3">
-                        <button type="button" wire:click="liberarPreenchimento"
-                            wire:confirm="{{ $jaLiberado ? 'O orçamento já está aberto. Confirma re-aplicar a liberação geral?' : 'Confirma a liberação do orçamento para preenchimento pelas secretarias?' }}"
+                        <x-confirmar acao="liberarPreenchimento()" variante="primario"
+                            mensagem="{{ $jaLiberado ? 'O orçamento já está aberto. Confirma re-aplicar a liberação geral?' : 'Confirma a liberação do orçamento para preenchimento pelas secretarias?' }}"
                             class="inline-flex items-center px-6 py-3 bg-green-600 border border-transparent rounded-md font-semibold text-sm text-white uppercase tracking-wide hover:bg-green-700 transition shadow-sm">
                             {{ $jaLiberado ? 'Reaplicar liberação geral' : 'Liberar orçamento para preenchimento' }}
-                        </button>
+                        </x-confirmar>
                     </div>
                 </section>
 

@@ -152,9 +152,9 @@
                                         @elseif ($acao->status !== LoaAcaoStatus::Excluida)
                                             <button type="button" wire:click="startEdit({{ $acao->id }})"
                                                 class="text-blue-600 hover:text-blue-800 text-xs font-medium mr-2">Editar</button>
-                                            <button type="button" wire:click="deleteAcao({{ $acao->id }})"
-                                                wire:confirm="Marcar esta ação como excluída?"
-                                                class="text-red-600 hover:text-red-800 text-xs font-medium mr-2">Excluir</button>
+                                            <x-confirmar acao="deleteAcao({{ $acao->id }})"
+                                                mensagem="Marcar esta ação como excluída?"
+                                                class="text-red-600 hover:text-red-800 text-xs font-medium mr-2">Excluir</x-confirmar>
                                         @else
                                             <button type="button" wire:click="restoreAcao({{ $acao->id }})"
                                                 class="text-emerald-600 hover:text-emerald-800 text-xs font-medium">Restaurar</button>

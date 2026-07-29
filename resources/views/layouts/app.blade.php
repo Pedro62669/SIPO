@@ -36,6 +36,9 @@
                 {{ $slot }}
             </main>
         </div>
+
+        <!-- Modal de confirmação interno (substitui o wire:confirm nativo) -->
+        <x-confirmacao-modal />
     </body>
     @livewireScripts
 </html>

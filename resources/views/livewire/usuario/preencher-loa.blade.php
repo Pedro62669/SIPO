@@ -454,9 +454,9 @@
                                                 @else
                                                     <button type="button" wire:click="startEdit({{ $line->id }})"
                                                         class="text-blue-600 hover:text-blue-800 text-xs font-medium mr-2">Editar</button>
-                                                    <button type="button" wire:click="deleteLine({{ $line->id }})"
-                                                        wire:confirm="Excluir esta linha?"
-                                                        class="text-red-600 hover:text-red-800 text-xs font-medium">Excluir</button>
+                                                    <x-confirmar acao="deleteLine({{ $line->id }})"
+                                                        mensagem="Excluir esta linha?"
+                                                        class="text-red-600 hover:text-red-800 text-xs font-medium">Excluir</x-confirmar>
                                                 @endif
                                             </td>
                                         </tr>
@@ -554,12 +554,11 @@
                                             <td class="px-3 py-2 text-gray-400 text-xs italic">—</td>
                                             <td class="px-3 py-2 text-right whitespace-nowrap">
                                                 @if ($podeEditar)
-                                                    <button type="button"
-                                                        wire:click="dispensarSugestao({{ $loaAcao->id }}, {{ $s->id }})"
-                                                        wire:confirm="Remover esta sugestão da lista? Você não precisará lançar esta natureza nesta ação."
+                                                    <x-confirmar acao="dispensarSugestao({{ $loaAcao->id }}, {{ $s->id }})"
+                                                        mensagem="Remover esta sugestão da lista? Você não precisará lançar esta natureza nesta ação."
                                                         class="text-red-600 hover:text-red-800 text-xs font-medium">
                                                         Não utilizar
-                                                    </button>
+                                                    </x-confirmar>
                                                 @else
                                                     <span class="text-xs text-gray-400">aguardando lançamento</span>
                                                 @endif

@@ -58,14 +58,13 @@
                                 <button type="button" wire:click="openEdit({{ $user->id }})" class="text-blue-600 hover:text-blue-800">
                                     Editar
                                 </button>
-                                <button
-                                    type="button"
-                                    wire:click="excluirUsuario({{ $user->id }})"
-                                    wire:confirm="Excluir definitivamente o usuário {{ $user->name }}? Esta ação não pode ser desfeita."
+                                <x-confirmar
+                                    acao="excluirUsuario({{ $user->id }})"
+                                    mensagem="Excluir definitivamente o usuário {{ $user->name }}? Esta ação não pode ser desfeita."
                                     class="text-red-600 hover:text-red-800"
                                 >
                                     Excluir
-                                </button>
+                                </x-confirmar>
                             </div>
                         </td>
                     </tr>
