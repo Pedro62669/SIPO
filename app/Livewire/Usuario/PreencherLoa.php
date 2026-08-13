@@ -19,6 +19,7 @@ use App\Models\Subunidade;
 use App\Services\FonteVisibilidadeService;
 use App\Services\NaturezaClassificacaoService;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -899,6 +900,32 @@ class PreencherLoa extends Component
             && $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $geral, $subunidadeId);
     }
 
+    /**
+     * Naturezas cujas classificações têm cota própria nesta fonte. O consumo
+     * delas sai do bucket específico, então precisa ficar de fora do pool 'geral'.
+     *
+     * @return Collection<int, int>
+     */
+    private function naturezaIdsComCotaPropria(int $orcamentoId, int $unidadeId, int $fonteId, ?int $subunidadeId = null): Collection
+    {
+        $geral = ParametrizacaoClassificacao::Geral->value;
+        $servico = app(NaturezaClassificacaoService::class);
+
+        return ParametrizacaoSecretaria::where('orcamento_id', $orcamentoId)
+            ->where('unidade_id', $unidadeId)
+            ->where('fonte_id', $fonteId)
+            ->pluck('classificacao')
+            ->map(fn ($classificacao) => $classificacao instanceof ParametrizacaoClassificacao
+                ? $classificacao->value
+                : (string) $classificacao)
+            ->unique()
+            ->reject(fn (string $slug) => $slug === $geral)
+            ->filter(fn (string $slug) => $this->parametrizacaoExisteExata($orcamentoId, $unidadeId, $fonteId, $slug, $subunidadeId))
+            ->flatMap(fn (string $slug) => $servico->naturezasPorClassificacao($slug)->pluck('id'))
+            ->unique()
+            ->values();
+    }
+
     private function totalPreenchidoCentavos(int $orcamentoId, int $unidadeId, int $fonteId, string $classificacaoSlug, ?int $excluirLinhaId = null, ?int $subunidadeId = null): int
     {
         $classificacaoBucket = $this->usaBucketGeral(
@@ -916,12 +943,19 @@ class PreencherLoa extends Component
             ->where('fonte_id', $fonteId)
             ->when($excluirLinhaId, fn ($q) => $q->where('id', '!=', $excluirLinhaId));
 
-        // No bucket 'geral' a fonte tem um único pool para todas as classificações.
         if ($classificacaoBucket !== ParametrizacaoClassificacao::Geral->value) {
             $naturezaIds = app(NaturezaClassificacaoService::class)
                 ->naturezasPorClassificacao($classificacaoBucket)
                 ->pluck('id');
             $query->whereIn('natureza_id', $naturezaIds);
+        } else {
+            // O pool 'geral' é coringa apenas para as classificações sem cota
+            // própria. O que tem parametrização específica é debitado do seu
+            // bucket e não pode consumir o pool 'geral' também.
+            $naturezaIdsComCota = $this->naturezaIdsComCotaPropria($orcamentoId, $unidadeId, $fonteId, $subunidadeId);
+            if ($naturezaIdsComCota->isNotEmpty()) {
+                $query->whereNotIn('natureza_id', $naturezaIdsComCota);
+            }
         }
 
         $usadoPorSubunidade = $query
